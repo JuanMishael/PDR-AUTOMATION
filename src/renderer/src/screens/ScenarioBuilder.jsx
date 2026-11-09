@@ -2764,7 +2764,7 @@ export default function ScenarioBuilder({ navigate, ctx }) {
                     <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em',
                       color: 'var(--text-muted)', padding: '2px 4px', marginBottom: 3 }}>{cat}</div>
                     {actions.map(action => (
-                      <button key={action.key} onClick={() => addStep(action.key)} style={{
+                      <button key={action.key} onClick={() => addStep(action.key)} title={action.help} style={{
                         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                         width: '100%', textAlign: 'left', padding: '6px 10px', borderRadius: 6, marginBottom: 2,
                         background: 'var(--surface2)', border: '1px solid var(--border)',

@@ -134,7 +134,10 @@ export default function Projects({ navigate }) {
         <div className="card empty-state">
           <div className="empty-icon" style={{ fontSize: 36 }}>📁</div>
           <p>No projects yet. Create one to start grouping profiles.</p>
-          <button className="btn-primary" onClick={() => setCreating(true)}>+ Create Project</button>
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
+            <button className="btn-primary" onClick={() => setCreating(true)}>+ Create Project</button>
+            <button className="btn-ghost" onClick={() => navigate('help', { topic: 'first-test' })}>New here? Follow the walkthrough</button>
+          </div>
         </div>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))', gap: 14 }}>

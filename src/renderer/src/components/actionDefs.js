@@ -1,7 +1,7 @@
 export const ACTION_DEFS = {
   // --- Navigation ---
   navigate: {
-    label: 'Navigate', category: 'Navigation',
+    label: 'Navigate', category: 'Navigation', help: "Open a page. A short path like /login uses the profile's Base URL.",
     summary: p => p.url,
     params: [
       { key: 'url', label: 'URL (relative or absolute)', placeholder: '/login or https://...' },
@@ -10,18 +10,18 @@ export const ACTION_DEFS = {
       { key: 'navTimeout', label: 'Nav timeout (ms)', type: 'number', placeholder: 'blank = profile default (e.g. 30000)' }
     ]
   },
-  reload: { label: 'Reload Page', category: 'Navigation', params: [] },
-  goBack: { label: 'Go Back', category: 'Navigation', params: [] },
-  goForward: { label: 'Go Forward', category: 'Navigation', params: [] },
+  reload: { label: 'Reload Page', category: 'Navigation', help: 'Refresh the current page.', params: [] },
+  goBack: { label: 'Go Back', category: 'Navigation', help: "Same as the browser's Back button.", params: [] },
+  goForward: { label: 'Go Forward', category: 'Navigation', help: "Same as the browser's Forward button.", params: [] },
   waitForUrl: {
-    label: 'Wait for URL', category: 'Navigation',
+    label: 'Wait for URL', category: 'Navigation', help: 'Pause until the page address matches, for example after a redirect.',
     summary: p => p.pattern,
     params: [{ key: 'pattern', label: 'URL Pattern (string or regex)', placeholder: '/dashboard' }]
   },
 
   // --- Interaction ---
   click: {
-    label: 'Click', category: 'Interaction',
+    label: 'Click', category: 'Interaction', help: 'Click a button, link, or anything else on the page.',
     summary: p => p.selector,
     params: [
       { key: 'selector', label: 'Selector (CSS or text)', placeholder: '#submit-btn or text=Login' },
@@ -32,7 +32,7 @@ export const ACTION_DEFS = {
     ]
   },
   dblclick: {
-    label: 'Double Click', category: 'Interaction',
+    label: 'Double Click', category: 'Interaction', help: 'Double-click an element.',
     summary: p => p.selector,
     params: [
       { key: 'selector', label: 'Selector', placeholder: '.item' },
@@ -43,7 +43,7 @@ export const ACTION_DEFS = {
     ]
   },
   rightClick: {
-    label: 'Right Click', category: 'Interaction',
+    label: 'Right Click', category: 'Interaction', help: 'Right-click an element, for example to open its menu.',
     summary: p => p.selector,
     params: [
       { key: 'selector', label: 'Selector', placeholder: '.item' },
@@ -53,7 +53,7 @@ export const ACTION_DEFS = {
     ]
   },
   hover: {
-    label: 'Hover', category: 'Interaction',
+    label: 'Hover', category: 'Interaction', help: 'Move the mouse over an element, for menus that open on hover.',
     summary: p => p.selector,
     params: [
       { key: 'selector', label: 'Selector', placeholder: '.menu-item' },
@@ -61,11 +61,11 @@ export const ACTION_DEFS = {
     ]
   },
   focus: {
-    label: 'Focus', category: 'Interaction',
+    label: 'Focus', category: 'Interaction', help: 'Put the cursor in a field without typing.',
     params: [{ key: 'selector', label: 'Selector', placeholder: '#input-field' }]
   },
   selectOption: {
-    label: 'Select Option', category: 'Interaction',
+    label: 'Select Option', category: 'Interaction', help: 'Choose an item in a dropdown, by its value or the text shown.',
     summary: p => `${p.selector} → ${p.value}`,
     params: [
       { key: 'selector', label: 'Selector', placeholder: 'select#region' },
@@ -73,7 +73,7 @@ export const ACTION_DEFS = {
     ]
   },
   setCheckbox: {
-    label: 'Set Checkbox', category: 'Interaction',
+    label: 'Set Checkbox', category: 'Interaction', help: 'Make sure a checkbox ends up ticked or unticked, whatever it started as.',
     summary: p => `${p.selector} → ${p.checked === false ? 'unchecked' : 'checked'}`,
     params: [
       { key: 'selector', label: 'Selector', placeholder: '#agree-checkbox' },
@@ -82,7 +82,7 @@ export const ACTION_DEFS = {
     ]
   },
   fill: {
-    label: 'Fill Input', category: 'Interaction',
+    label: 'Fill Input', category: 'Interaction', help: 'Enter a value in a field all at once. Use this for most inputs.',
     summary: p => `${p.selector} = "${p.value}"`,
     params: [
       { key: 'selector', label: 'Selector', placeholder: '#username' },
@@ -90,7 +90,7 @@ export const ACTION_DEFS = {
     ]
   },
   type: {
-    label: 'Type (with delay)', category: 'Interaction',
+    label: 'Type (with delay)', category: 'Interaction', help: 'Type one key at a time, for boxes that react to each key press.',
     params: [
       { key: 'selector', label: 'Selector', placeholder: '#search' },
       { key: 'value', label: 'Text to type', placeholder: 'search query' },
@@ -98,11 +98,11 @@ export const ACTION_DEFS = {
     ]
   },
   clearInput: {
-    label: 'Clear Input', category: 'Interaction',
+    label: 'Clear Input', category: 'Interaction', help: 'Empty a field.',
     params: [{ key: 'selector', label: 'Selector', placeholder: '#input' }]
   },
   pressKey: {
-    label: 'Press Key', category: 'Interaction',
+    label: 'Press Key', category: 'Interaction', help: 'Press a keyboard key such as Enter, Tab, or Escape.',
     summary: p => `${p.key} on ${p.selector || 'body'}`,
     params: [
       { key: 'selector', label: 'Selector (leave blank for body)', placeholder: '#input (optional)' },
@@ -110,7 +110,7 @@ export const ACTION_DEFS = {
     ]
   },
   uploadFile: {
-    label: 'Upload File', category: 'Interaction',
+    label: 'Upload File', category: 'Interaction', help: 'Attach a file to an upload field without opening the Windows file dialog.',
     summary: p => p.filePath ? `${p.trigger ? `via ${p.trigger}` : p.selector} ← ${p.filePath}` : (p.trigger || p.selector),
     params: [
       { key: 'selector', label: 'File input selector — the hidden <input type=file>, NOT the read-only display box', placeholder: 'input[type=file]' },
@@ -119,7 +119,7 @@ export const ACTION_DEFS = {
     ]
   },
   dragAndDrop: {
-    label: 'Drag & Drop', category: 'Interaction',
+    label: 'Drag & Drop', category: 'Interaction', help: 'Drag one element and drop it onto another.',
     params: [
       { key: 'source', label: 'Source Selector', placeholder: '.drag-item' },
       { key: 'target', label: 'Target Selector', placeholder: '.drop-zone' }
@@ -128,7 +128,7 @@ export const ACTION_DEFS = {
 
   // --- Mouse / Map ---
   clickAt: {
-    label: 'Click at Position', category: 'Mouse',
+    label: 'Click at Position', category: 'Mouse', help: "Click an exact spot, counted in pixels from the element's top-left corner.",
     summary: p => `${p.selector || 'page'} @ (${p.x || 0}, ${p.y || 0})`,
     params: [
       { key: 'selector', label: 'Selector (blank = whole page)', placeholder: 'canvas#map (optional)' },
@@ -137,7 +137,7 @@ export const ACTION_DEFS = {
     ]
   },
   dragByOffset: {
-    label: 'Drag by Offset', category: 'Mouse',
+    label: 'Drag by Offset', category: 'Mouse', help: 'Grab an element and move it a set distance, such as sliding a panel.',
     summary: p => `${p.selector || '?'} by (${p.dx || 0}, ${p.dy || 0})`,
     params: [
       { key: 'selector', label: 'Handle to grab', placeholder: '.modal-header' },
@@ -148,7 +148,7 @@ export const ACTION_DEFS = {
     ]
   },
   zoom: {
-    label: 'Zoom / Scroll Wheel', category: 'Mouse',
+    label: 'Zoom / Scroll Wheel', category: 'Mouse', help: 'Turn the mouse wheel over an element. A map zooms around the cursor.',
     summary: p => `${p.selector || 'page'} ${(Number(p.deltaY) || -100) < 0 ? 'in' : 'out'} ×${p.times || 1}`,
     params: [
       { key: 'selector', label: 'Hover target (the map)', placeholder: 'canvas#map' },
@@ -160,7 +160,7 @@ export const ACTION_DEFS = {
   // pixels. pinCoordinate projects an exact lat/lng to its pixel and clicks it; mapZoom
   // drives the view API so it zooms about the CENTRE, not the cursor (unlike a scroll wheel).
   pinCoordinate: {
-    label: 'Pin Coordinate (lat/lng)', category: 'Mouse',
+    label: 'Pin Coordinate (lat/lng)', category: 'Mouse', help: 'Click an exact latitude and longitude on the live map.',
     summary: p => `${p.lat ?? '?'}, ${p.lng ?? '?'}${p.zoom ? ` @ z${p.zoom}` : ''}`,
     params: [
       { key: 'lat', label: 'Latitude', type: 'number', placeholder: '14.3294' },
@@ -171,7 +171,7 @@ export const ACTION_DEFS = {
     ]
   },
   mapZoom: {
-    label: 'Map Zoom (level)', category: 'Mouse',
+    label: 'Map Zoom (level)', category: 'Mouse', help: 'Set the map to a zoom level, or step in and out, around the middle of the map.',
     summary: p => (p.zoom != null && p.zoom !== '') ? `level ${p.zoom}` : `${Number(p.delta) >= 0 ? '+' : ''}${p.delta || 0} step`,
     params: [
       { key: 'zoom', label: 'Zoom to level (absolute, e.g. 18)', type: 'number', placeholder: '18' },
@@ -184,16 +184,16 @@ export const ACTION_DEFS = {
 
   // --- Assertions ---
   assertVisible: {
-    label: 'Assert Visible', category: 'Assertions',
+    label: 'Assert Visible', category: 'Assertions', help: 'Pass only if the element is showing.',
     summary: p => p.selector,
     params: [{ key: 'selector', label: 'Selector', placeholder: '.success-message' }]
   },
   assertHidden: {
-    label: 'Assert Hidden', category: 'Assertions',
+    label: 'Assert Hidden', category: 'Assertions', help: 'Pass only if the element is not showing, such as an error that should be gone.',
     params: [{ key: 'selector', label: 'Selector', placeholder: '.error-banner' }]
   },
   assertText: {
-    label: 'Assert Text', category: 'Assertions',
+    label: 'Assert Text', category: 'Assertions', help: 'Pass only if the element contains this text.',
     summary: p => `"${p.text}" in ${p.selector}`,
     params: [
       { key: 'selector', label: 'Selector', placeholder: 'h1' },
@@ -203,30 +203,30 @@ export const ACTION_DEFS = {
     ]
   },
   assertValue: {
-    label: 'Assert Input Value', category: 'Assertions',
+    label: 'Assert Input Value', category: 'Assertions', help: 'Pass only if a field holds this value.',
     params: [
       { key: 'selector', label: 'Selector', placeholder: '#username' },
       { key: 'value', label: 'Expected Value', placeholder: 'admin' }
     ]
   },
   assertUrl: {
-    label: 'Assert URL', category: 'Assertions',
+    label: 'Assert URL', category: 'Assertions', help: 'Pass only if the page address matches.',
     summary: p => p.pattern,
     params: [{ key: 'pattern', label: 'URL Pattern', placeholder: '/dashboard' }]
   },
   assertTitle: {
-    label: 'Assert Page Title', category: 'Assertions',
+    label: 'Assert Page Title', category: 'Assertions', help: "Pass only if the page's title, the text on the browser tab, matches.",
     params: [{ key: 'pattern', label: 'Title Pattern', placeholder: 'My App' }]
   },
   assertEnabled: {
-    label: 'Assert Enabled/Disabled', category: 'Assertions',
+    label: 'Assert Enabled/Disabled', category: 'Assertions', help: 'Pass only if a button or field is enabled, or disabled if you set it to.',
     params: [
       { key: 'selector', label: 'Selector', placeholder: '#submit' },
       { key: 'enabled', label: 'Should be enabled?', type: 'boolean', default: true }
     ]
   },
   assertChecked: {
-    label: 'Assert Checked', category: 'Assertions',
+    label: 'Assert Checked', category: 'Assertions', help: 'Pass only if a checkbox is ticked, or unticked if you set it to.',
     params: [
       { key: 'selector', label: 'Selector', placeholder: '#agree-checkbox' },
       { key: 'checked', label: 'Should be checked?', type: 'boolean', default: true }
@@ -237,7 +237,7 @@ export const ACTION_DEFS = {
   // the interaction being tested. Reads the live map instead. Name it however the app's tree does —
   // title, LAYERNAME, LAYERID, or a WMS LAYERS entry all match, and a failure lists what IS there.
   assertMapLayer: {
-    label: 'Assert Map Layer', category: 'Assertions',
+    label: 'Assert Map Layer', category: 'Assertions', help: 'Pass only if a named layer is switched on, or off, on the live map.',
     summary: p => `${p.layer || '?'} ${p.visible === false ? 'off' : 'on'}`,
     params: [
       { key: 'layer', label: 'Layer name or id', placeholder: 'FOC PRIMARY AERIAL' },
@@ -253,7 +253,7 @@ export const ACTION_DEFS = {
   // Only meaningful when the toggle is the ONLY thing that changed between two captures. A zoom in
   // between repaints everything and passes for the wrong reason; use Assert Map Layer for that.
   assertMapChanged: {
-    label: 'Assert Map Changed', category: 'Assertions',
+    label: 'Assert Map Changed', category: 'Assertions', help: 'Compare a box on the map with an earlier picture, to prove something drew.',
     summary: p => `${p.region || 'centre'} box ${p.expect === 'same' ? 'same as' : 'differs from'} ${p.refImage ? 'reference image' : 'previous capture'}`,
     params: [
       { key: 'selector', label: 'Map element', placeholder: '#map' },
@@ -275,7 +275,7 @@ export const ACTION_DEFS = {
   // Checks the RESPONSE TYPE, not just the status: a WMS server returns 200 with an XML error
   // body when a layer is wrong or the token expired, which a status check reads as success.
   assertRequest: {
-    label: 'Assert Request Succeeded', category: 'Assertions',
+    label: 'Assert Request Succeeded', category: 'Assertions', help: 'Pass only if a background request returned the right kind of response.',
     summary: p => `${p.urlContains || '?'} → ${p.expect || 'image'}`,
     params: [
       { key: 'urlContains', label: 'Request URL contains', placeholder: 'GetMap' },
@@ -286,7 +286,7 @@ export const ACTION_DEFS = {
 
   // --- Waits ---
   waitForSelector: {
-    label: 'Wait for Element', category: 'Waits',
+    label: 'Wait for Element', category: 'Waits', help: 'Pause until an element appears or goes away.',
     summary: p => p.selector,
     params: [
       { key: 'selector', label: 'Selector', placeholder: '.loading-spinner' },
@@ -294,12 +294,12 @@ export const ACTION_DEFS = {
     ]
   },
   waitForTimeout: {
-    label: 'Wait (ms)', category: 'Waits',
+    label: 'Wait (ms)', category: 'Waits', help: 'Pause for a set time. Use it only when nothing else shows the page is ready.',
     summary: p => `${p.ms}ms`,
     params: [{ key: 'ms', label: 'Milliseconds', type: 'number', placeholder: '2000' }]
   },
   waitForNetworkIdle: {
-    label: 'Wait for Network Idle', category: 'Waits',
+    label: 'Wait for Network Idle', category: 'Waits', help: 'Pause until the page stops loading data. Avoid on maps and live screens.',
     params: []
   },
 
@@ -309,7 +309,7 @@ export const ACTION_DEFS = {
   // resolving that set's {{tokens}}). Usually created via "⊞ Group" on selected steps.
   // Rendered specially in CanvasStep. (loopStart/loopEnd kept as repeat-group aliases.)
   groupStart: {
-    label: 'Group start', category: 'Flow',
+    label: 'Group start', category: 'Flow', help: 'Wrap steps in a named block, which can repeat once per row of test data.',
     summary: p => (p.label || 'Group') + (p.repeat ? ` · repeats ${p.group || 'positive'} sets` : ''),
     params: [
       { key: 'repeat', label: 'Repeat for each data set', type: 'boolean' },
@@ -325,7 +325,7 @@ export const ACTION_DEFS = {
   // splits then/else. The condition is evaluated at RUN time (unlike groups, which expand
   // statically), rendered specially in CanvasStep. Added as a balanced pair from the palette.
   ifStart: {
-    label: 'If (condition)', category: 'Flow',
+    label: 'If (condition)', category: 'Flow', help: 'Run some steps only when a condition is true, such as a popup showing.',
     summary: p => condSummary(p.cond),
     params: []   // custom condition editor rendered in CanvasStep
   },
@@ -334,14 +334,14 @@ export const ACTION_DEFS = {
 
   // --- Util ---
   screenshot: {
-    label: 'Take Screenshot', category: 'Util',
+    label: 'Take Screenshot', category: 'Util', help: 'Save a picture of the page to a file you choose.',
     params: [
       { key: 'path', label: 'Save Path', placeholder: 'C:\\screenshots\\step.png' },
       { key: 'fullPage', label: 'Full page?', type: 'boolean' }
     ]
   },
   executeScript: {
-    label: 'Execute JS', category: 'Util',
+    label: 'Execute JS', category: 'Util', help: 'Run JavaScript inside the page. For testers comfortable with code.',
     params: [{ key: 'script', label: 'JavaScript Expression', type: 'textarea', lang: 'js', placeholder: '() => document.title' }]
   },
 
@@ -349,7 +349,7 @@ export const ACTION_DEFS = {
   // Read a value off the page and reuse it later as {{var.name}} — the copy/paste a tester
   // otherwise does by hand (order number, generated ID, a total). Run-scoped, never saved.
   captureValue: {
-    label: 'Capture Value', category: 'Variables',
+    label: 'Capture Value', category: 'Variables', help: 'Read something off the page and reuse it later as {{var.name}}.',
     summary: p => `{{var.${p.name || 'name'}}} ← ${p.from || 'text'}${p.selector ? ` of ${p.selector}` : ''}`,
     params: [
       { key: 'name', label: 'Variable name', placeholder: 'orderId — then use {{var.orderId}} in later steps' },
@@ -361,7 +361,7 @@ export const ACTION_DEFS = {
     ]
   },
   runScript: {
-    label: 'Custom Code (advanced)', category: 'Variables',
+    label: 'Custom Code (advanced)', category: 'Variables', help: 'Write your own Playwright code, for the one step nothing else can do.',
     summary: p => (p.code || '').split('\n')[0].slice(0, 60) || 'custom Playwright code',
     params: [
       { key: 'code', label: 'Playwright code — page, context, expect, vars in scope', type: 'textarea', lang: 'js',
@@ -372,7 +372,7 @@ export const ACTION_DEFS = {
   // --- Notes ---
   // A free-text note for human readers. Does nothing at run time (emits a // comment line).
   comment: {
-    label: 'Comment', category: 'Util', platform: 'any',
+    label: 'Comment', category: 'Util', help: 'A note for people reading the test. It does nothing when the test runs.', platform: 'any',
     summary: p => p.text || '',
     params: [{ key: 'text', label: 'Note', type: 'textarea', placeholder: 'Note for readers — ignored when running' }]
   },
@@ -380,7 +380,7 @@ export const ACTION_DEFS = {
   // ═══ Native Android (platform:'android') — driven via Appium, not the browser. Selector is a
   // strategy + locator; key is `locator` (NOT `selector`) so the web element-picker stays off. ═══
   tapEl: {
-    label: 'Tap', category: 'Interaction', platform: 'android',
+    label: 'Tap', category: 'Interaction', help: 'Tap an element on the phone screen.', platform: 'android',
     summary: p => `${p.strategy || 'accessibility id'}: ${p.locator}`,
     params: [
       { key: 'strategy', label: 'Find by', type: 'select', options: ['accessibility id', 'id', 'xpath', 'uiautomator', 'text'], default: 'accessibility id' },
@@ -389,7 +389,7 @@ export const ACTION_DEFS = {
     ]
   },
   typeText: {
-    label: 'Type Text', category: 'Interaction', platform: 'android',
+    label: 'Type Text', category: 'Interaction', help: 'Type into a field on the phone.', platform: 'android',
     summary: p => `${p.locator} = "${p.value}"`,
     params: [
       { key: 'strategy', label: 'Find by', type: 'select', options: ['accessibility id', 'id', 'xpath', 'uiautomator', 'text'], default: 'accessibility id' },
@@ -398,9 +398,9 @@ export const ACTION_DEFS = {
       { key: 'clearFirst', label: 'Clear field first?', type: 'boolean' }
     ]
   },
-  pressBack: { label: 'Press Back', category: 'Interaction', platform: 'android', params: [] },
+  pressBack: { label: 'Press Back', category: 'Interaction', help: "Press the phone's Back button.", platform: 'android', params: [] },
   assertVisibleEl: {
-    label: 'Assert Visible', category: 'Assertions', platform: 'android',
+    label: 'Assert Visible', category: 'Assertions', help: 'Pass only if the element is on the phone screen.', platform: 'android',
     summary: p => `${p.strategy || 'accessibility id'}: ${p.locator}`,
     params: [
       { key: 'strategy', label: 'Find by', type: 'select', options: ['accessibility id', 'id', 'xpath', 'uiautomator', 'text'], default: 'accessibility id' },
@@ -409,7 +409,7 @@ export const ACTION_DEFS = {
     ]
   },
   assertTextEl: {
-    label: 'Assert Text', category: 'Assertions', platform: 'android',
+    label: 'Assert Text', category: 'Assertions', help: "Pass only if the element's text matches.", platform: 'android',
     summary: p => `"${p.text}" in ${p.locator}`,
     params: [
       { key: 'strategy', label: 'Find by', type: 'select', options: ['accessibility id', 'id', 'xpath', 'uiautomator', 'text'], default: 'accessibility id' },
@@ -420,11 +420,11 @@ export const ACTION_DEFS = {
     ]
   },
   waitMs: {
-    label: 'Wait (ms)', category: 'Waits', platform: 'android',
+    label: 'Wait (ms)', category: 'Waits', help: 'Pause for a set time.', platform: 'android',
     summary: p => `${p.ms}ms`,
     params: [{ key: 'ms', label: 'Milliseconds', type: 'number', placeholder: '1000' }]
   },
-  screenshotEl: { label: 'Take Screenshot', category: 'Util', platform: 'android', params: [] }
+  screenshotEl: { label: 'Take Screenshot', category: 'Util', help: 'Save a picture of the phone screen.', platform: 'android', params: [] }
 }
 
 // Human-readable one-liner for an If-block's condition (used in the collapsed summary).

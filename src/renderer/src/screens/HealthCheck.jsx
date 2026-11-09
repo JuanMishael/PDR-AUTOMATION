@@ -99,16 +99,17 @@ export default function HealthCheck() {
 
       {results && !allOk && (
         <div className="card" style={{ marginTop: 16, borderLeft: '3px solid var(--warning)', padding: '16px 20px' }}>
-          <div style={{ fontWeight: 700, color: 'var(--warning)', marginBottom: 8 }}>Fix missing browsers</div>
+          <div style={{ fontWeight: 700, color: 'var(--warning)', marginBottom: 8 }}>Reinstall to fix this</div>
           <p style={{ color: 'var(--text-muted)', fontSize: 13, marginBottom: 8 }}>
-            Run this command in your terminal to install missing Playwright browsers:
+            The app can't start Chromium, which it needs to run tests. Reinstall the app to restore it.
+            Your projects and tests are kept. If you run the app from source, use this command instead:
           </p>
           <code style={{
             display: 'block', background: 'var(--surface2)', padding: '8px 12px',
             borderRadius: 'var(--radius-sm)', fontFamily: 'var(--font-mono)', fontSize: 13,
             color: 'var(--accent)'
           }}>
-            npx playwright install
+            npx playwright install chromium
           </code>
         </div>
       )}

@@ -951,7 +951,7 @@ function CanvasStep({ step, index, total, onChange, onDelete, onMove, onRemoveGr
             <ParamRow key={p.key} label={p.label}>
               {p.type === 'boolean' ? (
                 <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <input type="checkbox" checked={!!params[p.key]}
+                  <input type="checkbox" checked={!!(params[p.key] ?? p.default)}
                     onChange={e => updateParam(p.key, e.target.checked)} style={{ width: 'auto' }} />
                   <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{p.label}</span>
                 </label>

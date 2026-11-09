@@ -222,14 +222,14 @@ export const ACTION_DEFS = {
     label: 'Assert Enabled/Disabled', category: 'Assertions',
     params: [
       { key: 'selector', label: 'Selector', placeholder: '#submit' },
-      { key: 'enabled', label: 'Should be enabled?', type: 'boolean' }
+      { key: 'enabled', label: 'Should be enabled?', type: 'boolean', default: true }
     ]
   },
   assertChecked: {
     label: 'Assert Checked', category: 'Assertions',
     params: [
       { key: 'selector', label: 'Selector', placeholder: '#agree-checkbox' },
-      { key: 'checked', label: 'Should be checked?', type: 'boolean' }
+      { key: 'checked', label: 'Should be checked?', type: 'boolean', default: true }
     ]
   },
   // The layer-tree check. Use this one for a toggle: switching a layer off and back on usually

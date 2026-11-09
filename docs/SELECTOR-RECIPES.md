@@ -158,8 +158,8 @@ It applies to clicks **and** fill/type/select.
 - You can still add a manual **Alt Selector** on click steps; it's tried first, ahead of the auto chain.
 - Prefer the **✎ edit-data** popover on a `{{token}}` value to change *what a step types*; self-healing
   is about *finding the element*, not the data.
-- Caveat: healing recovers silently. If a step only passes because a fallback caught it, the primary
-  is quietly rotting — worth re-**Pick**ing occasionally so your primary stays current.
+- When a fallback rescues a step, the run log says so: `🩹 … matched nothing, healed via fallback #1 (…).
+  Update the step's selector.` The step still passes, so re-**Pick** whatever that line names.
 
 ---
 
@@ -205,8 +205,9 @@ is only readable by whoever wrote it — and a syntax error in one fails the who
 ## Elements with no id, no name, no test-id
 
 **Symptom:** The thing you need to click has nothing unique on it. Its classes are shared
-with every other button on the page, and **Pick** falls back to a long
-`div:nth-child(3) > div > button:nth-child(2)` path that breaks on the next layout tweak.
+with every other button on the page. **Pick** tries a `title`, `placeholder`, `alt`, or inline `onclick`
+first, but with none of those it falls back to a long `div:nth-child(3) > div > button:nth-child(2)` path
+that breaks on the next layout tweak.
 
 ```html
 <button class="btn btn-danger pull-left" onclick="Restoredef(),SESSION()" title="Restore To Default">

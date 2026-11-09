@@ -101,6 +101,7 @@ Prefer these over inline styles.
 | `.eyebrow` | small uppercase hand-font section label |
 | `.marker-hl` | highlighter swash behind inline text |
 | `.divider` | dashed hairline rule |
+| `.help-*` | Help screen only: layout, callouts, numbered steps, tables (see `index.css`) |
 
 > Legacy aliases: old token names (`--text`, `--surface2`, `--border`, `--radius`,
 > `--success`, etc.) are aliased onto the new palette at the bottom of `:root`, so
@@ -121,7 +122,7 @@ import { Icon } from './components/SketchDefs'
 ```
 
 Available: `dashboard, profile, builder, run, results, history, settings, health,
-pick, record, plus, chev, copy`. To add one, drop a `<g id="i-name">` into the
+pick, record, plus, chev, copy, data, help`. To add one, drop a `<g id="i-name">` into the
 sprite's `<defs>` using `stroke-width="2"` paths (mark solid shapes with
 `className="ic-fill"`). **Don't reintroduce unicode glyph icons** (`▦ ⊡ ≡`) — they
 clash with the hand-drawn set.

@@ -11,7 +11,9 @@
 PDR-AUTOMATION (Electron desktop app)
 │
 ├── RENDERER (React UI — what the QA tester sees)
-│   ├── Dashboard            → a card per profile: scenario count, last-run time,
+│   ├── Projects             → landing screen: a project groups related profiles;
+│   │                          Run all, ⬆ Export / ⬇ Import a whole project
+│   ├── Dashboard            → one project's page: a card per profile: scenario count, last-run time,
 │   │                          "X/Y scenarios passed" breakdown, ✎ edit the profile;
 │   │                          most-recently-run profile floats to top; search; per-card
 │   │                          ⬆ Share a profile / ⬇ Import a shared profile bundle
@@ -22,7 +24,7 @@ PDR-AUTOMATION (Electron desktop app)
 │   │                          requests (SOAP/REST), {{var}} store, click-to-extract response tree,
 │   │                          auth/token policy, WSDL import, run collection
 │   ├── ScenarioBuilder      → THE CORE: build a test visually (forks to ApiWorkspace when type='api')
-│   │     ├── Step Library (left)   — 30+ actions in 8 categories (Flow: group/loop + If/Else;
+│   │     ├── Step Library (left)   — 40+ actions in 8 categories (Flow: group/loop + If/Else;
 │   │     │                           Variables: Capture Value + Custom Code)
 │   │     ├── Scenario list (left)  — drag (⠿) to reorder; ⋯ menu = rename / duplicate / delete;
 │   │     │                           filter box when there are many
@@ -50,6 +52,8 @@ PDR-AUTOMATION (Electron desktop app)
 │   ├── History              → past runs, status, duration, re-export
 │   ├── HealthCheck          → is Node.js + Playwright browsers installed?
 │   ├── ParallelRun          → fire several profiles AT ONCE, a live card per profile
+│   ├── Help                 → in-app manual, one topic per page (content in components/helpTopics.jsx);
+│   │                          task-based home, word search, step list read from actionDefs
 │   └── Settings             → global defaults (browser, retention, screenshots, video,
 │                              calm-playback settle toggle + settle cap)
 │
@@ -64,7 +68,9 @@ PDR-AUTOMATION (Electron desktop app)
     │   │                        plus __vars/__sub() so {{var.x}} resolves at RUN time
     │   ├── healChain.js       → self-healing selector chain: primary + manual Alt + auto-captured
     │   │                        fallbacks, OR'd at run time so a drifted selector still resolves
-    │   ├── webRunner.js       → spawns system Node to run the generated script
+    │   ├── webRunner.js       → spawns Node to run the generated script (system Node in dev,
+    │   │                        Electron's own via ELECTRON_RUN_AS_NODE when packaged)
+    │   ├── nativeRunner.js (beta)→ drives Android over Appium's REST API, in-process
     │   ├── stepReplay.js      → replays steps against a live page (picker/recorder/tester)
     │   ├── tokenResolver.js   → resolve {{Collection.field}}/{{faker.*}}/{{unique.*}} at gen-time
     │   ├── windowFocus.js     → re-assert keyboard focus after headful browser / native dialogs
@@ -96,6 +102,7 @@ PDR-AUTOMATION (Electron desktop app)
 ## 2. Core Concept — the data hierarchy
 
 ```
+Project  (a folder grouping related profiles; holds everything below)
 Profile  (a site/app under test: base URL + browser config)
   └── Scenario  (one test case: "Login flow")
         ├── prerequisite_id → another scenario to run first (isolated runs only)
@@ -138,15 +145,15 @@ suffixed and every reference inside the copied steps is rewritten — collection
 ## 3. How a test actually runs (the key flow)
 
 ```
-1. User clicks "Run All" on a Profile (Dashboard / ScenarioBuilder)
+1. User clicks "Run All" on a Profile (project page / ScenarioBuilder)
         ↓
 2. runner.js loads ALL scenarios + steps from SQLite, in order
         ↓
 3. scriptGenerator.js converts every scenario → ONE Playwright script IN MEMORY
    (a single browser session; scenarios run back-to-back, state carries over)
         ↓
-4. webRunner.js finds SYSTEM Node.js (via `where node`) and spawns it ONCE
-   running the generated script   ← NOT Electron's own binary (that crashes)
+4. webRunner.js spawns Node ONCE to run the generated script: SYSTEM Node in dev (via `where node`),
+   Electron's own Node in a packaged install (ELECTRON_RUN_AS_NODE), so end users need no Node
         ↓
 5. Playwright drives a real browser; per-step + per-scenario logs stream over IPC → ActiveRun.
    Before each step the script `_settle()`s for the prior step's network to quiet ("calm
@@ -234,7 +241,8 @@ warning naming each — because an unresolved token is otherwise typed into the 
 - **● Recorder** — headful browser with a Pause/Resume + Stop bar; captures
   click/fill/select/keypress and streams each as a step card live. Survives same-tab
   navigations via `sessionStorage`. **Pause** lets you navigate/log in without recording;
-  **✓ Assert** turns the next click into an `assertVisible` "Then" step.
+  **✓ Assert ▾** either turns the next click into an `assertVisible` "Then" step or opens the nine-box
+  region picker for `assertMapChanged`, capturing a reference image on the spot.
 - **⊙ Selector tester** — counts matches for a selector, optionally after replaying the steps
   above it so mid-flow elements actually exist.
 - **🗂 Test Data Library** — define a form once (collection + fields), store reusable data sets
@@ -248,12 +256,15 @@ warning naming each — because an unresolved token is otherwise typed into the 
 | Category | Actions |
 |---|---|
 | **Navigation** | Navigate, Reload, Go Back, Go Forward, Wait for URL |
-| **Interaction** | Click, Double Click, Right Click, Hover, Focus, Select Option, Fill, Type (delay), Clear, Press Key, Upload File, Drag & Drop |
-| **Mouse** | Click at Position, Drag by Offset, Zoom / Scroll Wheel (for maps/canvas) |
-| **Assertions** | Assert Visible, Hidden, Text, Input Value, URL, Title, Enabled/Disabled, Checked |
+| **Interaction** | Click, Double Click, Right Click, Hover, Focus, Select Option, Set Checkbox, Fill, Type (delay), Clear, Press Key, Upload File, Drag & Drop |
+| **Mouse** | Click at Position, Drag by Offset, Zoom / Scroll Wheel, Pin Coordinate (lat/lng), Map Zoom (level) |
+| **Assertions** | Assert Visible, Hidden, Text, Input Value, URL, Title, Enabled/Disabled, Checked, Map Layer, Map Changed, Request Succeeded |
 | **Waits** | Wait for Element, Wait (ms), Wait for Network Idle |
 | **Flow** | Group start / Group end (wrap a range; optional "repeat for each data set" = loop); **If / Else / End If** (conditional block — run a range only when a live condition holds) |
-| **Util** | Take Screenshot, Execute JS |
+| **Variables** | Capture Value, Custom Code (advanced) |
+| **Util** | Take Screenshot, Execute JS, Comment |
+
+Android profiles get their own set instead: Tap, Type Text, Press Back, Assert Visible, Assert Text, Wait, Take Screenshot.
 
 Each step card also has: **Gherkin keyword badge** (Given/When/Then), a **⠿ drag grip**,
 ↑↓ move, screenshot toggle, a **⊘ skip toggle** (disable the step/group without deleting — it's
@@ -280,7 +291,7 @@ spec. **Assert Text** also has a **Max wait (ms)** field to poll longer for slow
 | **Picker/recorder over typing selectors** | "Demonstrate, don't declare" — clicking the real element beats hand-writing CSS |
 | **One shared in-page selector generator** | `injectedScripts.js` keeps picker + recorder selector logic identical |
 | **Own lightweight recorder, not `playwright codegen`** | Codegen emits code; we need step-card data. Parsing generated code is brittle |
-| **Spawn SYSTEM Node, not `process.execPath`** | Electron's binary as the runner crashes the main process |
+| **Run scripts with Node, not a bare Electron binary** | `process.execPath` alone starts another Electron app. Dev uses system Node; packaged builds set `ELECTRON_RUN_AS_NODE` so end users need no Node install |
 | **`ignoreHTTPSErrors: true` everywhere** | Target sites may use self-signed SSL certs (common in internal/QA environments) |
 | **Self-healing selector chain** (`healChain.js`) | The picker auto-captures a few *validated* alternative selectors (`selectorChain`); at run time the primary is `.or()`'d with the manual Alt Selector + that chain, on clicks **and** fill/type/select — so a drifted selector still re-finds the element. Zero AI; generalises the old one-level Alt Selector |
 | **Run-scoped variables, not a persisted store** | `{{var.x}}` lives for one run only. The API side persists (`api_variables`) because a token outlives a request; a UI-scraped value doesn't — a stale one would make a broken test pass |
@@ -289,7 +300,7 @@ spec. **Assert Text** also has a **Max wait (ms)** field to poll longer for slow
 | **Video always recorded, never "on failure"** | Playwright can't start recording retroactively once a step has failed, so an on-failure video is impossible — it's the whole run or nothing. Kept on both outcomes rather than deleting passes (Cypress's default): the clip of a *passing* run is the "demonstrate, don't declare" evidence you hand someone |
 | **Run artifacts swept by folder age** | Videos/traces/screenshots outlived the history row that pointed at them. The folder is named for the run's own uuid (not the history id), so retention sweeps `%TEMP%/pdr-runs/` by age instead of per-row — which also clears orphans from runs that died before a row was written |
 | **"Wait before click (ms)"** | For modal animations and slow UI transitions |
-| **Pluggable runner layer** | WebRunner (Playwright) live; MobileRunner (Appium) slot reserved for Phase 2 |
+| **Pluggable runner layer** | webRunner (Playwright) and nativeRunner (Appium, beta) are both live; `runner.js` picks one by profile type |
 
 ---
 
@@ -297,7 +308,7 @@ spec. **Assert Text** also has a **Max wait (ms)** field to poll longer for slow
 
 - **Shell:** Electron 31 + electron-vite
 - **UI:** React 18 (plain, no router lib — screen state in App.jsx)
-- **Automation:** Playwright 1.45 (Chromium primary)
+- **Automation:** Playwright (Chromium primary)
 - **Storage:** sql.js 1.12 (SQLite WASM) → `.db` file in Electron `userData`
 - **Reports:** `docx` 8.5 for Word export; HTML/CSV hand-rolled
 - **Packaging:** electron-builder → Windows NSIS installer
@@ -418,18 +429,26 @@ breakdown, ✎ edit).
   API-shaped report formatting (HTML/CSV/Word currently render the browser/screenshot shape).
 - New dep: **fast-xml-parser** (pure JS, no native build — consistent with the sql.js choice).
 
-**Setup gotcha:** `npx playwright install chromium` must be run once per machine.
+**Projects (done):** a level above profiles and the landing screen. Export/import a whole project as one
+file; run all its web profiles in parallel; copy a profile between projects.
+
+**Maps (done):** Pin Coordinate and Map Zoom drive the live OpenLayers map; Assert Map Layer reads it, Assert
+Map Changed compares a box of it, Assert Request Succeeded checks the call behind it (response type, not
+just status). Recording captures map clicks as coordinates and offers a nine-box region check.
+
+**Android (beta):** native steps through Appium (`nativeRunner.js`) with **📱 Pick from screen** over adb
+(`nativePicker.js`). No recorder yet, and the Appium server must already be running.
+
+**Development setup:** `npx playwright install chromium` once per machine. Installers bundle Chromium.
 
 **Phase 2 (future):** Mobile/Appium runner (beta landed for native Android), tag filtering,
 negative/"expected-to-fail" data-driven testing, retries + flaky-test surfacing, teardown/cleanup
 hooks, and "blocked" scenario marking (skip/flag scenarios that depend on an already-failed one via
 `prerequisite_id`).
 
-**Known follow-ups:** If-block conditions referencing `{{tokens}}` aren't yet scanned by profile
-export (`params.cond` is nested; portability walks flat params only) — a shared condition that uses
-test data won't bundle/rewrite its collection. Fix when a real case needs it. A **syntax error in a
-Custom Code step is fatal to the whole run** (it breaks the generated script), not a single red step —
-wrappable, at the cost of the stack trace pointing at the tester's own line.
+**Known follow-ups:** A **syntax error in a Custom Code step is fatal to the whole run** (it breaks the
+generated script), not a single red step — wrappable, at the cost of the stack trace pointing at the
+tester's own line.
 
 > **Known notes:** in a continuous Run All, a scenario that starts with its own *Navigate*
 > step will reload the page (you stay logged in via cookies, but in-memory SPA state resets) —
@@ -447,4 +466,3 @@ wrappable, at the cost of the stack trace pointing at the tester's own line.
 - Reporting: what would make exports more useful for QA sign-off / audit trails?
 - Scaling: profile-level **Parallel Run** ships today — is scenario-level parallelism worth it,
   given Run All deliberately shares one browser session for state carry-over?
-```

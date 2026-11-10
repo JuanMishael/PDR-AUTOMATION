@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../components/SketchDefs'
 import { confirmDialog } from '../lib/confirm'
+import { useTabFocus } from '../lib/tabs'
 import TokenField from '../components/TokenField'
 
 // Fixed intent groups (Phase 1). Each data set is tagged into exactly one.
@@ -24,6 +25,7 @@ export default function TestData() {
   const [search, setSearch] = useState('')
 
   useEffect(() => { load() }, [])
+  useTabFocus(() => load())
 
   async function load(keepId) {
     const cols = await window.api.getCollections()

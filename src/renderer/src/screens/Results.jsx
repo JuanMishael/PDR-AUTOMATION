@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
+import { useTab } from '../lib/tabs'
 
 export default function Results({ ctx, navigate }) {
   const { runId, back } = ctx
+  const tab = useTab()
   const [run, setRun] = useState(null)
   const [results, setResults] = useState([])
   const [exporting, setExporting] = useState(null)
@@ -13,6 +15,7 @@ export default function Results({ ctx, navigate }) {
       if (r) {
         setRun(r)
         setResults(JSON.parse(r.log || '[]'))
+        tab.update({ title: `Results: ${r.scenario_name || r.profile_name}`, status: r.status })
       }
     }).catch(e => alert('Could not load this run: ' + (e?.message || 'unknown error')))
   }, [runId])
@@ -63,7 +66,7 @@ export default function Results({ ctx, navigate }) {
         <div style={{ flex: 1 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
             <h1 style={{ fontSize: 20, fontWeight: 800 }}>Test Results</h1>
-            <span className={`badge badge-${isPass ? 'success' : 'error'}`} style={{ fontSize: 11 }}>
+            <span className={`badge badge-${isPass ? 'success' : run.status === 'stopped' ? 'warning' : 'error'}`} style={{ fontSize: 11 }}>
               {run.status}
             </span>
           </div>

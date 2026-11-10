@@ -12,7 +12,7 @@ if (app.isPackaged) {
 import { initDb, flushDb } from './core/db'
 import { stopAllRuns } from './core/webRunner'
 import { closeAllSessions } from './core/browserSession'
-import { nudgeWindowFocus } from './core/windowFocus'
+import { nudgeWindowFocus, setMainWindow, getMainWindow } from './core/windowFocus'
 import { registerRunnerHandlers } from './ipc/runner'
 import { registerApiRunnerHandlers } from './ipc/apiRunner'
 import { registerStorageHandlers } from './ipc/storage'
@@ -26,12 +26,13 @@ import { registerDataLibraryHandlers } from './ipc/dataLibrary'
 import { registerTransferHandlers } from './ipc/transfer'
 import { registerBaselineHandlers } from './ipc/baselines'
 
-function createWindow() {
+function createWindow({ query, ...size } = {}) {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
     minWidth: 1024,
     minHeight: 700,
+    ...size,
     show: false,
     autoHideMenuBar: true,
     icon: appIcon,
@@ -49,10 +50,18 @@ function createWindow() {
   })
 
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-    win.loadURL(process.env['ELECTRON_RENDERER_URL'])
+    win.loadURL(process.env['ELECTRON_RENDERER_URL'] + (query ? `?${new URLSearchParams(query)}` : ''))
   } else {
-    win.loadFile(join(__dirname, '../renderer/index.html'))
+    win.loadFile(join(__dirname, '../renderer/index.html'), { query })
   }
+  return win
+}
+
+function createMainWindow() {
+  const win = createWindow()
+  setMainWindow(win)
+  // Popped-out Help windows have no use without the app, and would otherwise keep it running.
+  win.on('closed', () => BrowserWindow.getAllWindows().forEach(w => w.close()))
 }
 
 app.whenReady().then(async () => {
@@ -80,10 +89,22 @@ app.whenReady().then(async () => {
   // webContents without keyboard focus otherwise, killing all inputs until re-activation.
   ipcMain.on('window:refocus', () => nudgeWindowFocus())
 
-  createWindow()
+  ipcMain.on('window:popOutHelp', (_, topic) => {
+    createWindow({ width: 980, height: 760, minWidth: 720, minHeight: 480, query: { popout: 'help', topic: String(topic || 'home') } })
+  })
+  // A "go there" button in a popped-out Help page drives the app window.
+  ipcMain.on('window:openInMain', (_, to, ctx) => {
+    const win = getMainWindow()
+    if (!win) return
+    win.webContents.send('window:openPage', { to, ctx })
+    if (win.isMinimized()) win.restore()
+    win.focus()
+  })
+
+  createMainWindow()
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    if (BrowserWindow.getAllWindows().length === 0) createMainWindow()
   })
 })
 

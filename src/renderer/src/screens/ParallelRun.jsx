@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTab } from '../lib/tabs'
 
 // Runs several profiles AT ONCE. Each profile is an independent run in the main process (its own
 // Playwright process + browser + temp dir), so we just fire runProfile() for each and demux the
-// shared runner:started/log/complete streams by profileId.
+// shared runner:started/log/complete streams: runKey for this tab's batch, then profileId.
 export default function ParallelRun({ navigate, ctx }) {
   const profileIds = ctx.profileIds || []
+  const tab = useTab()
   const [runs, setRuns] = useState({})   // profileId -> { name, status, liveRunId, resultRunId, passed, failed, durationMs, logs[], expanded }
   const launched = useRef(false)
+  const runKey = useRef(crypto.randomUUID())
+  const live = useRef({})                // profileId -> run id, while that run is going
 
   // mutate one profile's slice
   const patch = (pid, fn) => setRuns(prev => ({ ...prev, [pid]: { ...prev[pid], ...fn(prev[pid] || {}) } }))
@@ -24,30 +28,48 @@ export default function ParallelRun({ navigate, ctx }) {
       })
     })
 
-    window.api.offRunStarted(); window.api.offRunLog(); window.api.offRunComplete()
-    window.api.onRunStarted(({ profileId, runId }) => patch(profileId, () => ({ liveRunId: runId, status: 'running' })))
-    window.api.onRunLog((data) => patch(data.profileId, r => ({ logs: [...(r.logs || []), data] })))
-    window.api.onRunComplete((data) => patch(data.profileId, () => ({
-      status: data.status, resultRunId: data.runId, passed: data.passed, failed: data.failed, durationMs: data.durationMs
-    })))
+    const mine = (data) => data.runKey === runKey.current
+    const unsubscribe = [
+      window.api.onRunStarted((data) => {
+        if (!mine(data)) return
+        live.current[data.profileId] = data.runId
+        patch(data.profileId, () => ({ liveRunId: data.runId, status: 'running' }))
+      }),
+      window.api.onRunLog((data) => {
+        if (mine(data)) patch(data.profileId, r => ({ logs: [...(r.logs || []), data] }))
+      }),
+      window.api.onRunComplete((data) => {
+        if (!mine(data)) return
+        delete live.current[data.profileId]
+        patch(data.profileId, () => ({
+          status: data.status, resultRunId: data.runId, passed: data.passed, failed: data.failed, durationMs: data.durationMs
+        }))
+      })
+    ]
 
     // Fire all runs once (StrictMode guard). Each invoke resolves at its own completion; live
     // updates come from the events above. A setup error for one profile is shown on its card.
     if (!launched.current) {
       launched.current = true
       for (const id of profileIds) {
-        window.api.runProfile(id).then(res => {
+        window.api.runProfile(id, null, runKey.current).then(res => {
           if (res?.error) patch(id, () => ({ status: 'failed', logs: [{ type: 'error', text: res.error }] }))
         })
       }
     }
 
-    return () => { window.api.offRunStarted(); window.api.offRunLog(); window.api.offRunComplete() }
+    return () => unsubscribe.forEach(off => off())
   }, [])  // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Closing the tab is the only way to unmount live runs, and it means stop.
+  useEffect(() => () => Object.values(live.current).forEach(id => window.api.stopRun(id)), [])
 
   const list = profileIds.map(id => ({ id, ...(runs[id] || { name: id, status: 'running', logs: [] }) }))
   const allDone = list.length > 0 && list.every(r => r.status !== 'running')
   const running = list.filter(r => r.status === 'running').length
+  const tabStatus = !allDone ? 'running' : ['failed', 'stopped'].find(s => list.some(r => r.status === s)) || 'passed'
+
+  useEffect(() => { tab.update({ status: tabStatus }) }, [tabStatus])  // eslint-disable-line react-hooks/exhaustive-deps
 
   // A parallel run belongs to a project — its results (and this screen's Back) return there.
   const back = ctx.projectId

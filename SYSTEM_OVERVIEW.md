@@ -175,7 +175,7 @@ suffixed and every reference inside the copied steps is rewritten — collection
   its **prerequisite** chain (e.g. Login) if set. For debugging a single scenario.
 - **⚡ Parallel Run** — several **profiles** run at the same time, each a fully independent Run All
   (own Playwright process + browser + temp dir). The shared `runner:started/log/complete` streams
-  are demuxed by `profileId` (`ParallelRun.jsx`). Faster across environments; **no** shared state
+  carry a `runKey` chosen by the screen that started the run, so tabs running side by side each keep their own log, and are then demuxed by `profileId` (`ParallelRun.jsx`). Faster across environments; **no** shared state
   *between* profiles (within each, it's still a normal state-carrying Run All).
 - **Data-driven** — a **repeating group** repeats its step range once per data set in a
   collection+group, resolving each row's tokens. Per-iteration results are labeled by set name.
@@ -307,7 +307,7 @@ spec. **Assert Text** also has a **Max wait (ms)** field to poll longer for slow
 ## 6. Tech Stack
 
 - **Shell:** Electron 31 + electron-vite
-- **UI:** React 18 (plain, no router lib — screen state in App.jsx)
+- **UI:** React 18 (plain, no router lib — open pages are tabs in App.jsx, with the rules in `lib/tabs.js`)
 - **Automation:** Playwright (Chromium primary)
 - **Storage:** sql.js 1.12 (SQLite WASM) → `.db` file in Electron `userData`
 - **Reports:** `docx` 8.5 for Word export; HTML/CSV hand-rolled

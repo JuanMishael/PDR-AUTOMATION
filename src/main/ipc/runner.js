@@ -1,4 +1,4 @@
-import { ipcMain, BrowserWindow } from 'electron'
+import { ipcMain } from 'electron'
 import { randomUUID } from 'crypto'
 import { getDb } from '../core/db'
 import { runWeb, stopRun } from '../core/webRunner'
@@ -53,7 +53,7 @@ async function executeRun({ profile, scenarios, settings, scenarioMeta = {}, dat
   // Native Android profiles run through Appium; web/everything-else through the Playwright runner.
   // Both return the same shape, so the rest of executeRun is engine-agnostic.
   const engine = profile.type === 'android' ? runNative : runWeb
-  const { status, results, scenarioResults = [], fatalError, tracePath, networkPath, videoPath } = await engine({
+  const { results, scenarioResults = [], fatalError, tracePath, networkPath, videoPath, stopped } = await engine({
     runId,
     profile,
     scenarios,
@@ -73,7 +73,8 @@ async function executeRun({ profile, scenarios, settings, scenarioMeta = {}, dat
   const failed = results.filter(r => r.status === 'failed').length
   const scenariosPassed = scenarioResults.filter(s => s.status === 'passed').length
   const scenariosFailed = scenarioResults.filter(s => s.status === 'failed').length
-  const overallStatus = fatalError || failed > 0 ? 'failed' : 'passed'
+  // A run cut short with nothing failed yet must not be recorded as a pass: half a test proves nothing.
+  const overallStatus = stopped && !failed ? 'stopped' : fatalError || failed > 0 ? 'failed' : 'passed'
   const durationMs = new Date(finishedAt) - new Date(startedAt)
 
   const historyId = randomUUID()
@@ -101,9 +102,10 @@ async function executeRun({ profile, scenarios, settings, scenarioMeta = {}, dat
 }
 
 export function registerRunnerHandlers() {
-  const sender = () => {
-    const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0]
-    return (channel, data) => win?.webContents.send(channel, data)
+  // Reply to the window that asked, tagged so each tab can pick its own run out of the shared
+  // stream. Choosing the focused window here would hand the logs to a popped-out Help page.
+  const sender = (event, tags) => (channel, data) => {
+    if (!event.sender.isDestroyed()) event.sender.send(channel, { ...data, ...tags })
   }
 
   const loadSettings = (db) => {
@@ -124,8 +126,8 @@ export function registerRunnerHandlers() {
   }
 
   // Continuous run: every scenario in the profile, in order, in ONE browser session.
-  ipcMain.handle('runner:run', async (_event, profileId, dataSetId = null) => {
-    const send = sender()
+  ipcMain.handle('runner:run', async (event, profileId, dataSetId = null, runKey = null) => {
+    const send = sender(event, { runKey, profileId })
     try {
       const db = getDb()
       const profile = db.prepare('SELECT * FROM profiles WHERE id = ?').get(profileId)
@@ -148,8 +150,8 @@ export function registerRunnerHandlers() {
   })
 
   // Isolated run: a single scenario (plus its prerequisite chain) in a fresh browser.
-  ipcMain.handle('runner:runScenario', async (_event, { profileId, scenarioId, dataSetId = null }) => {
-    const send = sender()
+  ipcMain.handle('runner:runScenario', async (event, { profileId, scenarioId, dataSetId = null, runKey = null }) => {
+    const send = sender(event, { runKey, profileId })
     try {
       const db = getDb()
       const profile = db.prepare('SELECT * FROM profiles WHERE id = ?').get(profileId)

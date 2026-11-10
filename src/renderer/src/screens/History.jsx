@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { confirmDialog } from '../lib/confirm'
+import { useTabFocus } from '../lib/tabs'
 
 export default function History({ navigate }) {
   const [history, setHistory] = useState([])
   const [filter, setFilter] = useState('all')
 
   useEffect(() => { load() }, [])
+  useTabFocus(load)   // a run in another tab may have finished
 
   async function load() {
     try {
@@ -84,13 +86,13 @@ export default function History({ navigate }) {
               style={{
                 display: 'flex', alignItems: 'center', gap: 14, padding: '12px 16px',
                 background: 'var(--surface)', border: '1px solid var(--border)',
-                borderLeft: `3px solid ${h.status === 'passed' ? 'var(--success)' : 'var(--error)'}`,
+                borderLeft: `3px solid ${h.status === 'passed' ? 'var(--success)' : h.status === 'stopped' ? 'var(--warning)' : 'var(--error)'}`,
                 borderRadius: 'var(--radius-sm)', cursor: 'pointer', transition: 'border-color 0.15s'
               }}
               onMouseEnter={e => e.currentTarget.style.borderColor = 'var(--border-light)'}
               onMouseLeave={e => e.currentTarget.style.borderColor = 'var(--border)'}
             >
-              <span className={`badge badge-${h.status === 'passed' ? 'success' : 'error'}`}>
+              <span className={`badge badge-${h.status === 'passed' ? 'success' : h.status === 'stopped' ? 'warning' : 'error'}`}>
                 {h.status}
               </span>
               <div style={{ flex: 1, minWidth: 0 }}>

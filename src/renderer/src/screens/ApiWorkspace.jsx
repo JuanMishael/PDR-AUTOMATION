@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { confirmDialog } from '../lib/confirm'
 import { TOKEN_GROUPS } from '../lib/tokens'
+import { useTabFocus } from '../lib/tabs'
 import SharedCodeArea, { highlightCode } from '../components/CodeArea'
 
 const ITERATE_GROUPS = [['all', 'All sets'], ['positive', '📗 Positive'], ['negative', '📕 Negative'], ['edge', '📒 Edge']]
@@ -280,6 +281,7 @@ export default function ApiWorkspace({ profile, profileName, project, navigate }
     setVariables(await window.api.getApiVariables(profile.id))
   }
   const reloadCollections = async () => setCollections(await window.api.getCollections().catch(() => []))
+  useTabFocus(reloadCollections)   // rows may have been added in the Test Data tab
 
   // Test Data collections → token groups for the body { } picker ({{Collection.field}}).
   const dataTokenGroups = useMemo(() => (collections || [])
@@ -354,22 +356,29 @@ export default function ApiWorkspace({ profile, profileName, project, navigate }
     setTab('extract')
   }
 
+  const stopListening = useRef(() => {})
   async function runCollection() {
     flushSave()
     setRun({ logs: [], summary: null })
-    window.api.onRunLog(d => {
-      if (d.type === 'step' || d.type === 'info' || d.type === 'error')
-        setRun(r => r ? { ...r, logs: [...r.logs, d] } : r)
-    })
-    window.api.onRunComplete(summary => {
-      setRun(r => r ? { ...r, summary } : r)
-      window.api.offRunLog(); window.api.offRunComplete()
-      refreshVars()
-    })
-    const res = await window.api.runApiCollection(profile.id)
+    stopListening.current()
+    const runKey = crypto.randomUUID()
+    const unsubscribe = [
+      window.api.onRunLog(d => {
+        if (d.runKey === runKey && (d.type === 'step' || d.type === 'info' || d.type === 'error'))
+          setRun(r => r ? { ...r, logs: [...r.logs, d] } : r)
+      }),
+      window.api.onRunComplete(summary => {
+        if (summary.runKey !== runKey) return
+        setRun(r => r ? { ...r, summary } : r)
+        stopListening.current()
+        refreshVars()
+      })
+    ]
+    stopListening.current = () => unsubscribe.forEach(off => off())
+    const res = await window.api.runApiCollection(profile.id, runKey)
     if (res?.error) {
       setRun(r => ({ ...r, logs: [...(r?.logs || []), { type: 'error', text: res.error }], summary: { status: 'failed' } }))
-      window.api.offRunLog(); window.api.offRunComplete()
+      stopListening.current()
     }
   }
 
@@ -417,10 +426,10 @@ export default function ApiWorkspace({ profile, profileName, project, navigate }
     setRun(r => ({ ...(r || {}), logs: [...((r && r.logs) || []), { type: 'info', text: `✓ Exported ${res.requestCount} request${res.requestCount === 1 ? '' : 's'} to ${res.path}` }] }))
   }
 
-  useEffect(() => () => { window.api.offRunLog?.(); window.api.offRunComplete?.() }, [])
+  useEffect(() => () => stopListening.current(), [])
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 80px)', overflow: 'hidden' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 80px - var(--tabbar-h))', overflow: 'hidden' }}>
       {/* Top bar */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14, flexShrink: 0 }}>
         <button className="btn-ghost btn-sm" onClick={() => navigate('dashboard', { projectId: project?.id, projectName: project?.name })}

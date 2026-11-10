@@ -2,11 +2,16 @@ import { useEffect, useState, useRef } from 'react'
 import { ACTION_DEFS, ACTION_CATEGORIES, actionsForPlatform } from '../components/actionDefs'
 import { confirmDialog } from '../lib/confirm'
 import { TOKEN_GROUPS } from '../lib/tokens'
+import { useTab, useTabFocus } from '../lib/tabs'
 import ApiWorkspace from './ApiWorkspace'
 import CopyToProject from '../components/CopyToProject'
 import NativePickButton from '../components/NativePickButton'
 import ImageDrop from '../components/ImageDrop'
 import CodeArea from '../components/CodeArea'
+
+// ponytail: one recording at a time across all tabs, because captured steps stream on one shared
+// channel. Tag recorder events with a key, like runs, if two at once is ever wanted.
+let recorderBusy = false
 
 // Default keyword per action category
 const CATEGORY_KEYWORD = {
@@ -1786,8 +1791,9 @@ function ScenarioRow({
 // ─── Main ScenarioBuilder ─────────────────────────────────────────────────────
 
 export default function ScenarioBuilder({ navigate, ctx }) {
-  const [profileId, setProfileId]     = useState(ctx?.profileId || null)
-  const [profileName, setProfileName] = useState(ctx?.profileName || '')
+  const tab = useTab()
+  const profileId   = ctx?.profileId || null
+  const profileName = ctx?.profileName || ''
   const [profile, setProfile]         = useState(null)
   const [project, setProject]         = useState(null)   // the profile's home project (for the Back button)
   const [scenarios, setScenarios]     = useState([])
@@ -1839,6 +1845,7 @@ export default function ScenarioBuilder({ navigate, ctx }) {
   // Ctrl/Cmd+F opens the find bar and focuses it (overriding the browser's own find, which
   // can't see virtualized/collapsed step cards anyway). Esc closes it from inside the input.
   useEffect(() => {
+    if (!tab.active) return
     function onKey(e) {
       if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) {
         e.preventDefault()
@@ -1848,7 +1855,7 @@ export default function ScenarioBuilder({ navigate, ctx }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [tab.active])
 
   // Resolve a scenario's prerequisite ("Run needs") chain into a flat step list — e.g. a separate
   // Login scenario — so pick/test/record can replay it first and land on a gated page instead of
@@ -2041,9 +2048,27 @@ export default function ScenarioBuilder({ navigate, ctx }) {
   // Test Data collections power the "Fill form" one-click step generator.
   useEffect(() => { window.api.getCollections().then(setCollections).catch(() => {}) }, [])
 
+  // While this tab was behind, another one may have edited test data, copied steps in here, or
+  // deleted the profile outright. Steps wait for pending saves so a fresh edit isn't read back stale.
+  useTabFocus(async () => {
+    window.api.getCollections().then(setCollections).catch(() => {})
+    if (!profileId) return
+    const profiles = await window.api.getProfiles()
+    if (!profiles.some(p => p.id === profileId)) { tab.close(); return }
+    loadScenarios()
+    if (active) {
+      await saveChain.current
+      setSteps(await window.api.getSteps(active.id))
+    }
+  })
+
+  useEffect(() => { if (profile?.name) tab.update({ title: profile.name }) }, [profile?.name])  // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { tab.update({ status: recording ? 'recording' : undefined }) }, [recording])  // eslint-disable-line react-hooks/exhaustive-deps
+
   // Ctrl/Cmd+Z undoes the last step position change — unless you're typing in a field (let the
   // browser do text undo there). Re-bound on steps/active change so it sees the current order.
   useEffect(() => {
+    if (!tab.active) return
     const onKey = (e) => {
       if (!((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z'))) return
       const t = e.target
@@ -2053,7 +2078,7 @@ export default function ScenarioBuilder({ navigate, ctx }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [steps, active])  // eslint-disable-line react-hooks/exhaustive-deps
+  }, [steps, active, tab.active])  // eslint-disable-line react-hooks/exhaustive-deps
 
   async function loadScenarios() {
     const data = await window.api.getScenarios(profileId)
@@ -2457,6 +2482,11 @@ export default function ScenarioBuilder({ navigate, ctx }) {
   async function record() {
     if (!active || active.locked || !profile) return
     if (!profile.base_url?.trim()) { alert('Set a Base URL in this profile before recording.'); return }
+    if (recorderBusy) {
+      await confirmDialog('Another tab is already recording. Press Stop in that recording browser first.',
+        { title: 'Already recording', confirmText: 'OK', danger: false })
+      return
+    }
     setRecording(true)
     setRecNotice(null)
 
@@ -2501,6 +2531,7 @@ export default function ScenarioBuilder({ navigate, ctx }) {
         setSteps(await window.api.getSteps(active.id))
       })
     }
+    recorderBusy = true
     window.api.onRecorderStep(onStep)
     // Non-fatal heads-up if some prior steps couldn't replay (stale selector etc.) — the
     // browser stays open so the tester keeps finding components by hand. Show it as a
@@ -2536,6 +2567,7 @@ export default function ScenarioBuilder({ navigate, ctx }) {
     } catch (e) {
       alert('Recorder error: ' + (e?.message || 'unknown'))
     } finally {
+      recorderBusy = false
       window.api.offRecorderStep()
       window.api.offRecorderNotice?.()
       setRecording(false)
@@ -2558,7 +2590,7 @@ export default function ScenarioBuilder({ navigate, ctx }) {
   if (!profileId) {
     return (
       <ProfilePicker navigate={navigate}
-        onPick={p => { setProfileId(p.id); setProfileName(p.name) }} />
+        onPick={p => navigate('scenarios', { profileId: p.id, profileName: p.name })} />
     )
   }
 
@@ -2574,7 +2606,7 @@ export default function ScenarioBuilder({ navigate, ctx }) {
 
   // ── Main builder ──────────────────────────────────────────────────────────
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 80px)', overflow: 'hidden' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 80px - var(--tabbar-h))', overflow: 'hidden' }}>
 
       {/* Top bar */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14, flexShrink: 0 }}>

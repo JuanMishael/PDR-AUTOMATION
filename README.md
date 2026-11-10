@@ -12,6 +12,7 @@ Build and run browser automation scripts through a point-and-click UI — no cod
 
 - **Projects & profiles** — a **project** groups related profiles and is the landing screen. A **profile** holds one environment's URL, browser, timeout, headless and mobile-view settings
 - **🔌 API profiles (beta)** — a second profile type that swaps the browser step-cards for a Postman/SoapUI-style **request collection** for testing **SOAP & REST** APIs. Send requests, a profile-wide **variable store** (`{{token}}`) shared across requests, **click-to-extract** values from a response tree into variables, a token **auth policy** (inject + auto re-fetch on 401), and **WSDL import** that follows the schema imports and scaffolds one SOAP request per operation (envelope + `SOAPAction` + `ServiceHeader`). Re-sync a WSDL in place when the service changes, run a request once per test-data row, and export the collection to Postman. *Still in progress — SOAP-fault token refresh and API-shaped reports are pending.*
+- **🗂 Tabs** — every page opens in a tab and keeps its place, so you can edit a scenario while another one runs. Each project and each profile's Scenarios get one tab apiece, each run gets its own, and **Pop out** puts a Help page in its own window beside the app.
 - **Scenario builder** — assemble test steps from 40+ action types (click, fill, assert, screenshot, etc.) across Navigation, Interaction, Mouse, Assertions, Waits, Flow, Variables, and Util, with collapsible step cards for a clean overview
 - **🔀 If / Else conditional blocks** — wrap a step range so it runs **only when a live condition holds** (element visible/hidden/exists/enabled/checked, or text/value/url/title compare — with NOT + contains/equals + optional wait). Binary by design (1/0, never a third branch), evaluated at run time. Great for "if the cookie banner shows, dismiss it." Added as block step types on the existing group model — no node-graph canvas
 - **📌 Capture Value → `{{var.name}}`** — read something off the page mid-run (order number, generated ID, a computed total) and reuse it in any later step, condition, or assertion. Sources: element text, input value, an attribute, the URL, or a JS expression. It's the copy/paste a tester does by hand, minus the hand. Run-scoped on purpose — a value scraped off the UI is only true for *this* run, so it's never saved (unlike the API profile's persistent variable store)
@@ -152,7 +153,7 @@ A run records **a pass/fail verdict for each scenario**, not just one verdict fo
 
 - **Within a scenario**, execution stops at the **first failed step** (the rest of that scenario is meaningless) and the scenario is marked **failed**.
 - **Between scenarios**, the run **continues** — a failing scenario does *not* abort the ones after it. Each scenario gets its own pass/fail, stored as `scenarios_total / scenarios_passed / scenarios_failed` on the run's history row.
-- The overall run is **passed** only if every scenario passed.
+- The overall run is **passed** only if every scenario passed. A run you stop before anything has failed is saved as **stopped**, never passed.
 
 > **Heads-up on shared state:** because Run All uses one browser session, scenarios depend
 > on each other's state (e.g. a Login scenario logs everything in). If an early scenario like

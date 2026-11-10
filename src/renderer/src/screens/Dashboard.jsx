@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../components/SketchDefs'
 import CopyToProject from '../components/CopyToProject'
+import { useTab, useTabFocus } from '../lib/tabs'
 
 function timeAgo(iso) {
   if (!iso) return ''
@@ -129,9 +130,12 @@ export default function Dashboard({ navigate, ctx = {} }) {
 
   // The dashboard is always a project drill-down. Reached without a project (e.g. a stale "← Back"),
   // bounce to the Projects list so there's always a project context.
-  useEffect(() => { if (!projectId) navigate('projects') }, [projectId])  // eslint-disable-line react-hooks/exhaustive-deps
+  // Now that a project has its own tab, an empty one would linger, so it closes itself on the way out.
+  const tab = useTab()
+  useEffect(() => { if (!projectId) { navigate('projects'); tab.close() } }, [projectId])  // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (projectId) load() }, [projectId])  // eslint-disable-line react-hooks/exhaustive-deps
+  useTabFocus(() => { if (projectId) load() })
 
   async function importProfile() {
     const res = await window.api.importProfile(projectId)
@@ -245,7 +249,7 @@ export default function Dashboard({ navigate, ctx = {} }) {
               return (
                 <div key={h.id} className="sketch" onClick={() => navigate('results', { runId: h.id })}
                   style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '9px 14px', cursor: 'pointer' }}>
-                  <span className={`badge ${h.status === 'passed' ? 'badge-ok' : 'badge-bad'}`}>
+                  <span className={`badge ${h.status === 'passed' ? 'badge-ok' : h.status === 'stopped' ? 'badge-warn' : 'badge-bad'}`}>
                     <span className="dot" />{h.status}
                   </span>
                   <span style={{ flex: 1, fontWeight: 600, fontSize: 13 }}>{h.profile_name}</span>

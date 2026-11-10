@@ -42,7 +42,9 @@ export default function Sidebar({ current, navigate, appName = 'PDR-AUTOMATION' 
           return (
             <button
               key={item.id}
-              onClick={() => navigate(item.id)}
+              onClick={e => navigate(item.id, e.ctrlKey || e.metaKey)}
+              onAuxClick={e => { if (e.button === 1) navigate(item.id, true) }}
+              title="Ctrl+click to open in a new tab"
               style={{
                 display: 'flex',
                 alignItems: 'center',

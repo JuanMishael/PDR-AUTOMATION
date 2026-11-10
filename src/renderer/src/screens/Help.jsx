@@ -1,14 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../components/SketchDefs'
 import { GROUPS, TOPICS, HelpNav } from '../components/helpTopics'
+import { useTab } from '../lib/tabs'
 
 // In-app manual: one topic at a time, grouped by what the tester is trying to do. Content lives in
 // components/helpTopics.jsx. Every topic stays mounted (hidden) so search can read its rendered text,
 // including the catalogs generated from actionDefs and tokens.
-
-// ponytail: module-level, so someone following a walkthrough lands back on their page after leaving
-// to do the step. Resets on app restart, which is fine.
-let lastTopic = 'home'
 
 const STOP = new Set('how can the what why does did and for with when into from this that you your are not use using get want need'.split(' '))
 const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -59,9 +56,12 @@ function Snippet({ text, terms }) {
 }
 
 export default function Help({ navigate, ctx = {} }) {
+  const tab = useTab()
+  const rootRef = useRef(null)
   const refs = useRef({})
   const inputRef = useRef(null)
-  const [active, setActive] = useState(ctx.topic || lastTopic)
+  const scrolledFor = useRef(null)   // the search whose first match we already scrolled to
+  const [active, setActive] = useState(ctx.topic || 'home')
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState({})
   const [marks, setMarks] = useState([])   // words to highlight on the open page, after a search
@@ -76,21 +76,22 @@ export default function Help({ navigate, ctx = {} }) {
   }, [])
 
   useEffect(() => {
-    lastTopic = active
-    document.querySelector('main')?.scrollTo(0, 0)
-    document.querySelector('.help-nav-item[aria-current="page"]')?.scrollIntoView({ block: 'nearest' })
-  }, [active])
+    const topic = TOPICS.find(t => t.id === active)
+    tab.update({ title: !topic || active === 'home' ? 'Help' : `Help: ${topic.label}` })
+    rootRef.current.closest('.tab-page')?.scrollTo(0, 0)
+    rootRef.current.querySelector('.help-nav-item[aria-current="page"]')?.scrollIntoView({ block: 'nearest' })
+  }, [active])  // eslint-disable-line react-hooks/exhaustive-deps
 
   const terms = useMemo(() => termsOf(query), [query])
   const results = useMemo(() => (terms.length ? searchTopics(terms, index) : []), [terms, index])
   const searching = terms.length > 0
 
   // Highlight without touching React's DOM, and open any collapsed answer that holds a match.
+  // The highlight is one per window, so only the tab in front holds it.
   useEffect(() => {
     if (typeof CSS === 'undefined' || !CSS.highlights) return
-    CSS.highlights.delete('help-search')
     const root = refs.current[active]
-    if (!marks.length || !root || searching) return
+    if (!tab.active || !marks.length || !root || searching) return
     const ranges = []
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
     while (walker.nextNode()) {
@@ -108,9 +109,12 @@ export default function Help({ navigate, ctx = {} }) {
     if (!ranges.length) return
     for (const r of ranges) r.startContainer.parentElement.closest('details')?.setAttribute('open', '')
     CSS.highlights.set('help-search', new Highlight(...ranges))
-    ranges[0].startContainer.parentElement.scrollIntoView({ block: 'center' })
+    if (scrolledFor.current !== marks) {   // not again on coming back to this tab: that would lose the reader's place
+      scrolledFor.current = marks
+      ranges[0].startContainer.parentElement.scrollIntoView({ block: 'center' })
+    }
     return () => CSS.highlights.delete('help-search')
-  }, [active, marks, searching])
+  }, [active, marks, searching, tab.active])
 
   function open(id, words = []) {
     setActive(id)
@@ -125,19 +129,30 @@ export default function Help({ navigate, ctx = {} }) {
 
   return (
     <HelpNav.Provider value={nav}>
-      <div className="fade-in help-layout">
+      <div ref={rootRef} className="fade-in help-layout">
         <nav className="help-nav" aria-label="Help topics">
-          <input ref={inputRef} value={query} onChange={e => setQuery(e.target.value)}
-            onKeyDown={e => {
-              if (e.key === 'Escape') setQuery('')
-              if (e.key === 'Enter' && results[0]) open(results[0].topic.id, terms)
-            }}
-            aria-label="Search help" placeholder="🔍 Search help…" style={{ marginBottom: 2 }} />
+          <div className="help-nav-top">
+            <input ref={inputRef} value={query} onChange={e => setQuery(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Escape') setQuery('')
+                if (e.key === 'Enter' && results[0]) open(results[0].topic.id, terms)
+              }}
+              aria-label="Search help" placeholder="🔍 Search help…" style={{ marginBottom: 2 }} />
+            <div className="help-actions">
+              {!ctx.popout && (
+                <button type="button" className="btn btn-sm" title="Open this page in another tab"
+                  onClick={() => navigate('help', { topic: active }, { mode: 'new' })}>New tab</button>
+              )}
+              <button type="button" className="btn btn-sm" title="Open this page in its own window, to keep beside the app"
+                onClick={() => window.api.popOutHelp(active)}>Pop out</button>
+            </div>
+          </div>
           {GROUPS.map(group => (
             <div key={group}>
               <div className="eyebrow help-nav-group">{group}</div>
               {TOPICS.filter(t => t.group === group).map(t => (
-                <button key={t.id} type="button" className="help-nav-item" onClick={() => open(t.id)}
+                <button key={t.id} type="button" className="help-nav-item"
+                  onClick={e => ((e.ctrlKey || e.metaKey) && !ctx.popout ? navigate('help', { topic: t.id }, { mode: 'new' }) : open(t.id))}
                   aria-current={!searching && t.id === active ? 'page' : undefined}>
                   {t.label}{t.beta && <span className="help-beta">BETA</span>}
                 </button>

@@ -1,4 +1,4 @@
-import { ipcMain, BrowserWindow, app, shell } from 'electron'
+import { ipcMain, app, shell } from 'electron'
 import { randomUUID } from 'crypto'
 import { join } from 'path'
 import { writeFileSync, mkdirSync } from 'fs'
@@ -66,9 +66,9 @@ function verdict(response, assertions) {
 }
 
 export function registerApiRunnerHandlers() {
-  const sender = () => {
-    const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0]
-    return (channel, data) => win?.webContents.send(channel, data)
+  // Same contract as the web runner: reply to the asking window, tagged for the tab that started it.
+  const sender = (event, tags) => (channel, data) => {
+    if (!event.sender.isDestroyed()) event.sender.send(channel, { ...data, ...tags })
   }
 
   const authFor = (db, profileId) => db.prepare('SELECT * FROM api_auth WHERE profile_id = ?').get(profileId) || null
@@ -132,8 +132,8 @@ export function registerApiRunnerHandlers() {
 
   // Run the whole collection in order through the shared variable store, streaming progress and
   // saving an API-shaped run to history (reuses the same table/columns as web runs).
-  ipcMain.handle('api:runCollection', async (_event, profileId) => {
-    const send = sender()
+  ipcMain.handle('api:runCollection', async (event, profileId, runKey = null) => {
+    const send = sender(event, { runKey })
     const db = getDb()
     const profile = db.prepare('SELECT * FROM profiles WHERE id = ?').get(profileId)
     if (!profile) return { error: 'Profile not found' }

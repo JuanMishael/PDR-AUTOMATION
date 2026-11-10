@@ -159,7 +159,7 @@ export async function runWeb({ runId, profile, scenarios = [], settings = {}, da
         exitCode: code
       })
 
-      resolve({ status, results, scenarioResults, fatalError, tracePath, networkPath, videoPath })
+      resolve({ status, results, scenarioResults, fatalError, tracePath, networkPath, videoPath, stopped: !!proc.stoppedByUser })
     })
   })
 }
@@ -167,6 +167,7 @@ export async function runWeb({ runId, profile, scenarios = [], settings = {}, da
 export function stopRun(runId) {
   const proc = activeRuns.get(runId)
   if (proc) {
+    proc.stoppedByUser = true
     killProc(proc)
     activeRuns.delete(runId)
     return true

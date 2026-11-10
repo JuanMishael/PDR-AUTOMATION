@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTab, useTabFocus } from '../lib/tabs'
 
 export default function ActiveRun({ navigate, ctx }) {
   const { profileId, scenarioId, scenarioName } = ctx
+  const tab = useTab()
+  const runKey = useRef(null)                      // tells this tab's run apart from any other on the shared stream
+  const liveRunId = useRef(null)                   // set while the run is going; what Stop needs
   const [logs, setLogs] = useState([])
   const [status, setStatus] = useState('running')
   const [summary, setSummary] = useState(null)
@@ -14,7 +18,7 @@ export default function ActiveRun({ navigate, ctx }) {
 
   // One coherent data set per run: a set is a whole row (user-name + password belong together),
   // so the choice is per-run, not per-step. Default (null) = each collection's first positive set.
-  useEffect(() => {
+  function loadSetOptions() {
     window.api.getCollections().then(cols => {
       const opts = []
       for (const c of cols || []) {
@@ -24,7 +28,14 @@ export default function ActiveRun({ navigate, ctx }) {
       }
       setSetOptions(opts)
     }).catch(() => {})
-  }, [])
+  }
+  useEffect(loadSetOptions, [])
+  useTabFocus(loadSetOptions)
+
+  useEffect(() => { tab.update({ status }) }, [status])  // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Closing the tab is the only way to unmount a live run, and it means stop.
+  useEffect(() => () => { if (liveRunId.current) window.api.stopRun(liveRunId.current) }, [])
 
   // Runs start immediately with the chosen data set (dataSetId; null = each collection's first
   // positive set). {{tokens}} resolve at generate-time; a repeating group still resolves its own
@@ -34,28 +45,37 @@ export default function ActiveRun({ navigate, ctx }) {
 
     // Always (re)bind the log listeners — the effect's cleanup removes them, and React
     // StrictMode (dev) mounts→unmounts→remounts, so we need them re-attached on the remount.
-    window.api.offRunLog()
-    window.api.offRunComplete()
-    window.api.onRunLog((data) => {
-      setLogs(prev => [...prev, data])
-    })
-    window.api.onRunComplete((data) => {
-      setStatus(data.status)
-      setSummary(data)
-      setRunId(data.runId)
-    })
+    const mine = (data) => data.runKey === runKey.current
+    const unsubscribe = [
+      window.api.onRunStarted((data) => {
+        if (!mine(data)) return
+        liveRunId.current = data.runId
+        if (!scenarioName) tab.update({ title: data.profileName })
+      }),
+      window.api.onRunLog((data) => {
+        if (mine(data)) setLogs(prev => [...prev, data])
+      }),
+      window.api.onRunComplete((data) => {
+        if (!mine(data)) return
+        liveRunId.current = null
+        setStatus(data.status)
+        setSummary(data)
+        setRunId(data.runId)
+      })
+    ]
 
     // Spawn the actual run ONCE per runNonce. Without this guard, StrictMode's double-invoke
     // would launch two concurrent Playwright processes (duplicated/interleaved logs, the assert
     // "running twice"). A real re-run bumps runNonce, which passes this guard again.
     if (launchedNonce.current !== runNonce) {
       launchedNonce.current = runNonce
+      runKey.current = crypto.randomUUID()
       setLogs([])
       setSummary(null)
       setStatus('running')
       const runPromise = scenarioId
-        ? window.api.runScenario(profileId, scenarioId, dataSetId)
-        : window.api.runProfile(profileId, dataSetId)
+        ? window.api.runScenario(profileId, scenarioId, dataSetId, runKey.current)
+        : window.api.runProfile(profileId, dataSetId, runKey.current)
       runPromise.then(result => {
         if (result?.error) {
           setLogs(prev => [...prev, { type: 'error', text: result.error }])
@@ -64,10 +84,7 @@ export default function ActiveRun({ navigate, ctx }) {
       })
     }
 
-    return () => {
-      window.api.offRunLog()
-      window.api.offRunComplete()
-    }
+    return () => unsubscribe.forEach(off => off())
   }, [profileId, scenarioId, runNonce])
 
   useEffect(() => {
@@ -75,7 +92,7 @@ export default function ActiveRun({ navigate, ctx }) {
   }, [logs])
 
   function stopRun() {
-    if (runId) window.api.stopRun(runId)
+    if (liveRunId.current) window.api.stopRun(liveRunId.current)
     setStatus('stopped')
   }
 

@@ -1,5 +1,10 @@
 import { BrowserWindow } from 'electron'
 
+// The app window, as opposed to any popped-out Help windows.
+let mainWindow = null
+export const setMainWindow = (win) => { mainWindow = win }
+export const getMainWindow = () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null)
+
 /**
  * Re-assert input focus on the app window.
  *
@@ -20,8 +25,11 @@ import { BrowserWindow } from 'electron'
  * the closing browser.
  */
 export function refocusMainWindow() {
-  const win = BrowserWindow.getAllWindows()[0]
-  if (!win || win.isDestroyed()) return
+  const win = getMainWindow()
+  if (!win) return
+  // Someone reading a popped-out Help window keeps it when a background run ends.
+  const focused = BrowserWindow.getFocusedWindow()
+  if (focused && focused !== win) return
   try {
     if (win.isMinimized()) win.restore()
     win.setAlwaysOnTop(true)
@@ -42,8 +50,8 @@ export function refocusMainWindow() {
  * flash. Deferred a tick so it runs after Chromium finishes dismissing the dialog.
  */
 export function nudgeWindowFocus() {
-  const win = BrowserWindow.getAllWindows()[0]
-  if (!win || win.isDestroyed()) return
+  const win = getMainWindow()
+  if (!win) return
   setTimeout(() => {
     if (win.isDestroyed()) return
     try {

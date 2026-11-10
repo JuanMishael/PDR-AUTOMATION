@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { confirmDialog } from '../lib/confirm'
+import { useTabFocus } from '../lib/tabs'
 
 const EMPTY = { name: '', type: 'web', base_url: '', browser: 'chromium', headless: false, mobile: false, timeout: 30000, app_activity: '' }
 
@@ -33,6 +34,7 @@ export default function ProfileConfig({ navigate, ctx = {} }) {
   const preselect = useRef(ctx.profileId || null)
 
   useEffect(() => { load() }, [])
+  useTabFocus(load)   // only the Saved Profiles list; a half-filled form is left alone
 
   async function load() {
     try {

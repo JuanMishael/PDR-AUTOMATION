@@ -1,16 +1,26 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
+// Each subscription returns its own unsubscribe, because tabs run side by side: one screen's
+// cleanup must not take another screen's listeners with it.
+const subscribe = (channel) => (cb) => {
+  const handler = (_, data) => cb(data)
+  ipcRenderer.on(channel, handler)
+  return () => ipcRenderer.removeListener(channel, handler)
+}
+
 contextBridge.exposeInMainWorld('api', {
-  // Runner
-  runProfile: (profileId, dataSetId = null) => ipcRenderer.invoke('runner:run', profileId, dataSetId),
-  runScenario: (profileId, scenarioId, dataSetId = null) => ipcRenderer.invoke('runner:runScenario', { profileId, scenarioId, dataSetId }),
+  // Runner. runKey is chosen by the screen that starts a run and comes back on every event for it.
+  runProfile: (profileId, dataSetId = null, runKey = null) => ipcRenderer.invoke('runner:run', profileId, dataSetId, runKey),
+  runScenario: (profileId, scenarioId, dataSetId = null, runKey = null) => ipcRenderer.invoke('runner:runScenario', { profileId, scenarioId, dataSetId, runKey }),
   stopRun: (runId) => ipcRenderer.invoke('runner:stop', runId),
-  onRunStarted: (cb) => ipcRenderer.on('runner:started', (_, data) => cb(data)),
-  onRunLog: (cb) => ipcRenderer.on('runner:log', (_, data) => cb(data)),
-  onRunComplete: (cb) => ipcRenderer.on('runner:complete', (_, data) => cb(data)),
-  offRunStarted: () => ipcRenderer.removeAllListeners('runner:started'),
-  offRunLog: () => ipcRenderer.removeAllListeners('runner:log'),
-  offRunComplete: () => ipcRenderer.removeAllListeners('runner:complete'),
+  onRunStarted: subscribe('runner:started'),
+  onRunLog: subscribe('runner:log'),
+  onRunComplete: subscribe('runner:complete'),
+
+  // Windows
+  popOutHelp: (topic) => ipcRenderer.send('window:popOutHelp', topic),
+  openInMainWindow: (to, ctx) => ipcRenderer.send('window:openInMain', to, ctx),
+  onOpenPage: subscribe('window:openPage'),
 
   // Storage — Projects (folders grouping profiles)
   getProjects: () => ipcRenderer.invoke('storage:getProjects'),
@@ -57,7 +67,7 @@ contextBridge.exposeInMainWorld('api', {
   // API execution
   sendApiRequest: (requestId, dataSetId = null) => ipcRenderer.invoke('api:send', requestId, dataSetId),
   resolveApiRequest: (requestId, dataSetId = null) => ipcRenderer.invoke('api:resolve', requestId, dataSetId),
-  runApiCollection: (profileId) => ipcRenderer.invoke('api:runCollection', profileId),
+  runApiCollection: (profileId, runKey = null) => ipcRenderer.invoke('api:runCollection', profileId, runKey),
   importWsdl: (profileId, wsdlUrl) => ipcRenderer.invoke('api:importWsdl', profileId, wsdlUrl),
   exportPostman: (profileId) => ipcRenderer.invoke('api:exportPostman', profileId),
 

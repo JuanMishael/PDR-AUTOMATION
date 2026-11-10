@@ -239,6 +239,34 @@ export const TOPICS = [
       ]} />
     </>
   },
+  {
+    id: 'tabs', group: 'Start here', label: 'Work in tabs', title: 'Work in several pages at once',
+    lead: 'Keep pages open in tabs, and pop Help out into its own window.',
+    keywords: 'tab tabs window windows pop out popout second monitor screen multiple side by side close shortcut ctrl keyboard',
+    Body: () => <>
+      <p>Each page you open gets a tab along the top. Click a tab to go back to it. It stays as you left it, including your scroll position and the scenario you had open.</p>
+      <h3>Opening and closing tabs</h3>
+      <Table head={['To do this', 'Do this']} rows={[
+        ['Go to a page', 'Click it in the sidebar. If it is already open, you go to its tab.'],
+        ['Open another copy of a page', <><Ui>Ctrl</Ui>+click it in the sidebar, or click it with the middle mouse button.</>],
+        ['Open another Help page', <>Press <Ui>New tab</Ui> at the top of Help, or <Ui>Ctrl</Ui>+click a topic.</>],
+        ['Close a tab', <>Click its ✕, click it with the middle mouse button, or press <Ui>Ctrl+W</Ui>.</>],
+        ['Switch tabs from the keyboard', <><Ui>Ctrl+Tab</Ui> goes forward. <Ui>Ctrl+Shift+Tab</Ui> goes back.</>]
+      ]} />
+      <h3>Keep Help beside your work</h3>
+      <p>A tab shows one page at a time. To see Help and your work together, press <Ui>Pop out</Ui> at the top of Help. That page opens in its own window, which you can move next to the app or onto a second screen. You can pop out as many as you like.</p>
+      <p>Buttons in a popped-out Help page open their page in the main window.</p>
+      <h3>What opens where</h3>
+      <ul>
+        <li><strong>Each project opens in its own tab,</strong> next to the Projects list, so you can have several open. Opening a project that is already open takes you to its tab.</li>
+        <li><strong>Each profile has one Scenarios tab.</strong> Opening a profile that is already open takes you to its tab, so two tabs can't overwrite the same steps.</li>
+        <li><strong>Each run gets its own tab,</strong> so you can keep editing while it runs. The run uses the steps as they were when it started.</li>
+        <li><strong>The dot on a tab</strong> shows a run's state: blue while running, green if it passed, red if it failed.</li>
+        <li><strong>Pressing Run again</strong> re-runs in the same tab. If that run is still going, you are taken to it.</li>
+      </ul>
+      <Warn>Closing a tab that is still running stops that run. Open tabs are not remembered after you close the app.</Warn>
+    </>
+  },
 
   {
     id: 'profiles', group: 'Build a test', label: 'Projects & profiles', title: 'Projects & profiles',
@@ -659,7 +687,7 @@ export const TOPICS = [
       ]} />
       <p>Profiles that run in parallel don't share anything. Each gets its own browser and login.</p>
       <h3>While it runs</h3>
-      <p>The Active Run screen shows each step as it happens. Press <Ui>■ Stop</Ui> to cancel. When it ends, use <Ui>↻ Re-run</Ui> or <Ui>View Results →</Ui>.</p>
+      <p>Each run opens in its own tab and shows each step as it happens, so you can <T to="tabs">keep working in other tabs</T>. Press <Ui>■ Stop</Ui> to cancel. A run you stop is saved in History as <strong>stopped</strong>, not passed. When it ends, use <Ui>↻ Re-run</Ui> or <Ui>View Results →</Ui>.</p>
       <h3>Choosing the data</h3>
       <p>The <Ui>🧪</Ui> list beside each Run button picks the data set for that run. <strong>Auto</strong> uses the first Positive set.</p>
       <h3>When a step fails</h3>

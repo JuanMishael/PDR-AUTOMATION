@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../components/SketchDefs'
 import { confirmDialog } from '../lib/confirm'
+import { useTabFocus } from '../lib/tabs'
 
 // A Project is a folder grouping profiles (like a Visual Studio solution's projects). This is the
 // landing screen: pick a project to work inside, or run / share a whole project at once.
@@ -71,6 +72,7 @@ export default function Projects({ navigate }) {
   }
 
   useEffect(() => { load() }, [])
+  useTabFocus(load)
 
   function flash(text) { setMsg(text); setTimeout(() => setMsg(null), 4000) }
 

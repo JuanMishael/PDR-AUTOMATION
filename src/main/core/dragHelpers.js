@@ -26,6 +26,22 @@ export function findDragHandleRect(el) {
   return { x: r.x, y: r.y, w: r.width, h: r.height }
 }
 
+// Where the press lands. A recorded drag carries the grab point (x, y from the element's own
+// top-left) — a map box-select starts where the tester pressed, not in the middle of the canvas.
+// Blank x/y (a hand-written step) keeps the old centre press. Clamped, so a smaller window at
+// replay can't put the press outside the element.
+export function pressPoint(rect, x, y) {
+  var ex = (x === '' || x === null || x === undefined) ? null : Number(x)
+  var ey = (y === '' || y === null || y === undefined) ? null : Number(y)
+  var exact = ex === ex && ey === ey && ex !== null && ey !== null    // NaN-safe
+  if (!exact) return { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2, exact: false }
+  return {
+    x: rect.x + Math.max(0, Math.min(ex, rect.w - 1)),
+    y: rect.y + Math.max(0, Math.min(ey, rect.h - 1)),
+    exact: true
+  }
+}
+
 // Fallback: drive the drag with synthetic DOM mouse events dispatched on the handle and
 // document (jQuery UI binds mousemove/up to document after mousedown). Used only when the
 // real mouse drag left the panel in place. arg = { el, dx, dy }.

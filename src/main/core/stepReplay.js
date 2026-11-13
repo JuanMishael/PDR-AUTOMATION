@@ -8,7 +8,7 @@
  * replayable; assertions and screenshots are intentionally excluded.
  */
 
-import { findDragHandleRect, synthDrag } from './dragHelpers'
+import { findDragHandleRect, pressPoint, synthDrag } from './dragHelpers'
 import { mapPickPixel, mapSetZoom } from './mapHelpers'
 import { resolveParams } from './tokenResolver'
 import { healAlts } from './healChain'
@@ -186,9 +186,18 @@ export async function replayStep(page, action, p, baseUrl, vars = {}) {
       const el = await (await locator(page, p)).elementHandle()
       if (!el) throw new Error('Drag source not found: ' + (p.selector || ''))
       const dx = Number(p.dx) || 0, dy = Number(p.dy) || 0
-      const r = await page.evaluate(findDragHandleRect, el)
-      const before = await page.evaluate(findDragHandleRect, el)
-      const sx = r.x + r.w / 2, sy = r.y + r.h / 2, N = 25
+      // A recorded grab point means "press exactly here on THIS element" (a map box-select,
+      // a canvas lasso). Handle-hunting and the did-it-move fallback are jQuery-panel
+      // machinery — on a canvas the element never moves, so they'd redo the drag from the
+      // centre and draw a second, wrong box.
+      const box = await el.boundingBox()
+      const r = box ? { x: box.x, y: box.y, w: box.width, h: box.height }
+                    : await page.evaluate(findDragHandleRect, el)
+      const grab = pressPoint(r, p.x, p.y)
+      const hr = grab.exact ? r : await page.evaluate(findDragHandleRect, el)
+      const start = grab.exact ? grab : pressPoint(hr, null, null)
+      const before = grab.exact ? null : await page.evaluate(findDragHandleRect, el)
+      const sx = start.x, sy = start.y, N = 25
       await page.mouse.move(sx, sy)
       await page.mouse.down()
       await page.waitForTimeout(80)
@@ -198,9 +207,11 @@ export async function replayStep(page, action, p, baseUrl, vars = {}) {
       }
       await page.waitForTimeout(80)
       await page.mouse.up()
-      const after = await page.evaluate(findDragHandleRect, el)
-      if (Math.abs(after.x - before.x) < 3 && Math.abs(after.y - before.y) < 3) {
-        await page.evaluate(synthDrag, { el, dx, dy })
+      if (before) {
+        const after = await page.evaluate(findDragHandleRect, el)
+        if (Math.abs(after.x - before.x) < 3 && Math.abs(after.y - before.y) < 3) {
+          await page.evaluate(synthDrag, { el, dx, dy })
+        }
       }
       return undefined
     }

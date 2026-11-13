@@ -15,7 +15,7 @@
  */
 
 import { resolveParams } from './tokenResolver'
-import { findDragHandleRect, synthDrag } from './dragHelpers'
+import { findDragHandleRect, pressPoint, synthDrag } from './dragHelpers'
 import { mapPickPixel, mapSetZoom, mapLayerState } from './mapHelpers'
 import { cropRegion } from './imageRegion'
 import { mobileContextOptions } from './deviceProfile'
@@ -684,14 +684,24 @@ function actionToCode(action, p, baseUrl, { outputDir = '', index = 0 } = {}) {
       // UI only starts a drag from its handle, not the panel body), move in DISCRETE paced
       // steps (a burst move is often dropped), and — if the panel didn't actually move —
       // fall back to synthetic DOM events that drive the library directly.
+      // A recorded grab point presses exactly there on this element (map box-select, canvas
+      // lasso): no handle-hunt, and no synthetic retry — a canvas never moves, so the retry
+      // would drag again from the centre and draw a second, wrong box.
       const dx = Number(p.dx) || 0, dy = Number(p.dy) || 0
+      const gx = (p.x === '' || p.x == null) ? 'null' : Number(p.x)
+      const gy = (p.y === '' || p.y == null) ? 'null' : Number(p.y)
       return `{
       const _el = await ${loc}.elementHandle();
       if (!_el) throw new Error('Drag source not found: ' + ${sel});
       const _findRect = ${findDragHandleRect.toString()};
-      const _r = await page.evaluate(_findRect, _el);
-      const _before = await page.evaluate(_findRect, _el);
-      const _sx = _r.x + _r.w / 2, _sy = _r.y + _r.h / 2, _N = 25;
+      const _press = ${pressPoint.toString()};
+      const _box = await _el.boundingBox();
+      const _er = _box ? { x: _box.x, y: _box.y, w: _box.width, h: _box.height } : await page.evaluate(_findRect, _el);
+      const _grab = _press(_er, ${gx}, ${gy});
+      const _r = _grab.exact ? _er : await page.evaluate(_findRect, _el);
+      const _start = _grab.exact ? _grab : _press(_r, null, null);
+      const _before = _grab.exact ? null : await page.evaluate(_findRect, _el);
+      const _sx = _start.x, _sy = _start.y, _N = 25;
       await page.mouse.move(_sx, _sy);
       await page.mouse.down();
       await page.waitForTimeout(80);
@@ -701,9 +711,11 @@ function actionToCode(action, p, baseUrl, { outputDir = '', index = 0 } = {}) {
       }
       await page.waitForTimeout(80);
       await page.mouse.up();
-      const _after = await page.evaluate(_findRect, _el);
-      if (Math.abs(_after.x - _before.x) < 3 && Math.abs(_after.y - _before.y) < 3) {
-        await page.evaluate((${synthDrag.toString()}), { el: _el, dx: ${dx}, dy: ${dy} });
+      if (_before) {
+        const _after = await page.evaluate(_findRect, _el);
+        if (Math.abs(_after.x - _before.x) < 3 && Math.abs(_after.y - _before.y) < 3) {
+          await page.evaluate((${synthDrag.toString()}), { el: _el, dx: ${dx}, dy: ${dy} });
+        }
       }
     }`
     }

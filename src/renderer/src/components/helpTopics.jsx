@@ -745,7 +745,9 @@ export const TOPICS = [
         ['A profile to another project', <Ui>→ Project</Ui>],
         ['A profile, for another environment', <Ui>⧉ Duplicate Profile</Ui>],
         ['A scenario to another profile', <Ui>⧉ Copy to…</Ui>],
-        ['Selected steps to another scenario', 'Tick the steps, then use the copy button that appears']
+        ['Selected steps to another scenario', 'Tick the steps and right-click one: Copy to scenario… or Move to scenario…'],
+        ['Steps, with the mouse only', 'Drag a step onto a scenario in the list — that moves them; hold Ctrl while dropping to copy'],
+        ['Steps, with the keyboard', <span>Tick them, <Ui>Ctrl+C</Ui> (or <Ui>Ctrl+X</Ui> to move), open any scenario, <Ui>Ctrl+V</Ui></span>]
       ]} />
     </>
   },

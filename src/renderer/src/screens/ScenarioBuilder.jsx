@@ -8,6 +8,7 @@ import CopyToProject from '../components/CopyToProject'
 import NativePickButton from '../components/NativePickButton'
 import ImageDrop from '../components/ImageDrop'
 import CodeArea from '../components/CodeArea'
+import { expandUnits as expandUnitsIn, isBlockEnd, isBlockStart, placeAfter, unitRange } from '../lib/stepUnits'
 
 // ponytail: one recording at a time across all tabs, because captured steps stream on one shared
 // channel. Tag recorder events with a key, like runs, if two at once is ever wanted.
@@ -31,8 +32,6 @@ const isGroupEnd = a => a === 'groupEnd' || a === 'loopEnd'
 // Blocks = groups OR if-conditionals. Used for depth/indent/nesting/drag so an If-block moves,
 // selects, deletes and nests as one unit just like a group. `elseStart` is depth-NEUTRAL (a divider
 // inside an if-block), so it's neither a start nor an end.
-const isBlockStart = a => isGroupStart(a) || a === 'ifStart'
-const isBlockEnd = a => isGroupEnd(a) || a === 'ifEnd'
 
 // Does the if-block opening at startIdx already have an Else divider at its own level?
 function blockHasElse(steps, startIdx) {
@@ -557,14 +556,22 @@ function SelectorChooser({ title, candidates, onUse, onFallback, onClose }) {
 
 // ─── Canvas Step ─────────────────────────────────────────────────────────────
 
-function CanvasStep({ step, index, total, onChange, onDelete, onMove, onRemoveGroupEnd, onAddElse, onRemoveIfBlock, hasElse = false, profile, priorSteps = [], setupSteps = [], collections = [], reloadCollections = null, groupCollectionId = null, indent = 0, groupCollapsed = false, onToggleGroup, onUngroup, expanded = true, onToggleExpand, selected = false, onToggleSelect, dragId = null, overId = null, dragGroupActive = false, active = false, onDragStartStep, onDragOverStep, onDropStep, onDragEndStep, onActivate }) {
+function CanvasStep({ step, index, total, onChange, onDelete, onMove, onRemoveGroupEnd, onAddElse, onRemoveIfBlock, hasElse = false, profile, priorSteps = [], setupSteps = [], collections = [], reloadCollections = null, groupCollectionId = null, indent = 0, groupCollapsed = false, onToggleGroup, onUngroup, expanded = true, onToggleExpand, selected = false, onToggleSelect, dragId = null, overId = null, dragGroupActive = false, active = false, onDragStartStep, onDragOverStep, onDropStep, onDragEndStep, onActivate, onContextMenuStep }) {
   // Drag-and-drop wiring shared by the normal card and the group cards.
   const dragging = dragId === step.id || (dragGroupActive && selected)
   const showDropLine = overId === step.id && dragId && dragId !== step.id
   const dragHandlers = {
     onDragOver: dragId ? (e => { e.preventDefault(); onDragOverStep && onDragOverStep(step.id) }) : undefined,
     onDrop: dragId ? (e => { e.preventDefault(); onDropStep && onDropStep(step.id) }) : undefined,
-    onMouseDown: () => onActivate && onActivate(step.id)
+    onMouseDown: () => onActivate && onActivate(step.id),
+    // Right-click anywhere on the card — except inside a field, where the native menu
+    // (spellcheck, paste text) is the one you want.
+    onContextMenu: (e) => {
+      if (!onContextMenuStep || isTyping(e.target)) return
+      e.preventDefault(); e.stopPropagation()
+      onActivate && onActivate(step.id)
+      onContextMenuStep(step.id, e.clientX, e.clientY)
+    }
   }
   const gripProps = {
     draggable: true,
@@ -1569,6 +1576,134 @@ function ProfilePicker({ navigate, onPick }) {
   )
 }
 
+// Steps put on the app clipboard with Ctrl+C / Ctrl+X. Module-level so it survives scenario and
+// tab switches — ids only; the copy happens on paste, against the live rows, and a cut deletes
+// the originals only once the paste has succeeded.
+let stepClipboard = { ids: [], cut: false }
+
+// True only for fields that swallow typing. A checkbox is NOT one — ticking a step card leaves
+// focus on its checkbox, which is exactly when Ctrl+C/X/V must still reach us.
+const TEXT_INPUT = /^(text|search|url|email|password|number|tel|date|time|datetime-local|month|week|)$/i
+const isTyping = (t) => !!t && (t.tagName === 'TEXTAREA' || t.isContentEditable ||
+  (t.tagName === 'INPUT' && TEXT_INPUT.test(t.type || 'text')))
+
+// ─── Searchable dropdown shared by the two “Copy to…” buttons ────────────────
+
+function PickerMenu({ title, items, empty, align = 'right', onPick, onClose }) {
+  const [q, setQ]   = useState('')
+  const [hi, setHi] = useState(0)
+  const needle = q.trim().toLowerCase()
+  const list = needle ? items.filter(i => `${i.name} ${i.sub || ''}`.toLowerCase().includes(needle)) : items
+
+  function onKeyDown(e) {
+    if (e.key === 'ArrowDown')    { e.preventDefault(); setHi(h => Math.min(h + 1, list.length - 1)) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setHi(h => Math.max(h - 1, 0)) }
+    else if (e.key === 'Enter')   { e.preventDefault(); if (list[hi]) onPick(list[hi]) }
+    else if (e.key === 'Escape')  { e.preventDefault(); onClose() }
+  }
+
+  return (
+    <div style={{
+      position: 'absolute', top: 32, [align]: 0, zIndex: 200, width: 290,
+      background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 6,
+      boxShadow: '0 8px 24px rgba(0,0,0,0.35)'
+    }}>
+      <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em',
+        color: 'var(--text-muted)', padding: '4px 8px' }}>{title}</div>
+      {items.length > 5 && (
+        <input autoFocus value={q} onChange={e => { setQ(e.target.value); setHi(0) }} onKeyDown={onKeyDown}
+          placeholder="🔍 Type to filter…" style={{ fontSize: 12, width: '100%', margin: '0 0 6px' }} />
+      )}
+      <div style={{ maxHeight: 260, overflowY: 'auto' }}>
+        {items.length === 0 ? (
+          <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: 8 }}>{empty}</div>
+        ) : list.length === 0 ? (
+          <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: 8 }}>Nothing matches “{q}”.</div>
+        ) : list.map((it, i) => (
+          <button key={it.id} onClick={() => onPick(it)} onMouseEnter={() => setHi(i)}
+            ref={i === hi ? el => el && el.scrollIntoView({ block: 'nearest' }) : null}
+            style={{
+              display: 'block', width: '100%', textAlign: 'left', padding: '7px 8px', borderRadius: 6,
+              background: i === hi ? 'var(--surface2)' : 'transparent', border: 'none',
+              color: 'var(--text)', cursor: 'pointer', fontSize: 12
+            }}>
+            {it.name}
+            {it.sub && <span style={{ display: 'block', fontSize: 10, color: 'var(--text-muted)',
+              whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.sub}</span>}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// ─── Right-click menu on a step card ─────────────────────────────────────────
+// Everything here is also reachable with the mouse alone (toolbar buttons) or the keyboard —
+// this is the shortcut, never the only door.
+
+function StepContextMenu({ at, ids, clip, locked, scenarios, currentScenarioId, onAct, onClose }) {
+  const [sub, setSub] = useState(null)        // null | 'copy' | 'move'  (target picker)
+  const ref = useRef(null)
+  const n = ids.length
+  const many = `${n} step${n !== 1 ? 's' : ''}`
+
+  useEffect(() => {
+    const away = e => { if (ref.current && !ref.current.contains(e.target)) onClose() }
+    const esc  = e => { if (e.key === 'Escape') onClose() }
+    document.addEventListener('mousedown', away)
+    document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc) }
+  }, [onClose])
+
+  const Item = ({ label, hint, run, disabled, danger }) => (
+    <button disabled={disabled} onClick={() => { if (!disabled) run() }}
+      onMouseEnter={e => !disabled && (e.currentTarget.style.background = 'var(--surface2)')}
+      onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
+      style={{ display: 'flex', width: '100%', gap: 16, alignItems: 'center', justifyContent: 'space-between',
+        padding: '7px 10px', borderRadius: 6, background: 'transparent', border: 'none', fontSize: 12,
+        color: disabled ? 'var(--text-muted)' : (danger ? '#EF4444' : 'var(--text)'),
+        opacity: disabled ? 0.5 : 1, cursor: disabled ? 'default' : 'pointer', textAlign: 'left' }}>
+      <span>{label}</span>
+      {hint && <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{hint}</span>}
+    </button>
+  )
+  const Sep = () => <div style={{ height: 1, background: 'var(--border)', margin: '4px 6px' }} />
+
+  const targets = scenarios.filter(sc => sc.id !== currentScenarioId && !sc.locked)
+  const pos = {
+    position: 'fixed', zIndex: 400,
+    left: Math.min(at.x, window.innerWidth - 310),
+    top: Math.min(at.y, window.innerHeight - (sub ? 360 : 300))
+  }
+
+  if (sub) return (
+    <div ref={ref} style={pos}>
+      <PickerMenu align="left" items={targets.map(sc => ({ id: sc.id, name: sc.name }))}
+        title={`${sub === 'move' ? 'Move' : 'Copy'} ${many} to`}
+        empty="No other unlocked scenario here."
+        onPick={sc => onAct(sub === 'move' ? 'moveTo' : 'copyTo', sc)} onClose={onClose} />
+    </div>
+  )
+
+  return (
+    <div ref={ref} style={{ ...pos, width: 240, background: 'var(--surface)', border: '1px solid var(--border)',
+      borderRadius: 8, padding: 5, boxShadow: '0 10px 30px rgba(0,0,0,0.4)' }}>
+      <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em',
+        color: 'var(--text-muted)', padding: '4px 10px 6px' }}>{many}</div>
+      <Item label="Copy" hint="Ctrl+C" run={() => onAct('copy')} />
+      <Item label="Cut" hint="Ctrl+X" run={() => onAct('cut')} disabled={locked} />
+      <Item label={clip.ids.length ? `Paste ${clip.ids.length} below` : 'Paste'} hint="Ctrl+V"
+        run={() => onAct('paste')} disabled={locked || !clip.ids.length} />
+      <Sep />
+      <Item label="Copy to scenario…" run={() => setSub('copy')} />
+      <Item label="Move to scenario…" run={() => setSub('move')} disabled={locked} />
+      <Sep />
+      <Item label="Duplicate here" run={() => onAct('duplicate')} disabled={locked} />
+      <Item label={`Delete ${many}`} run={() => onAct('delete')} disabled={locked} danger />
+    </div>
+  )
+}
+
 // ─── Copy-scenario-to-another-profile button ─────────────────────────────────
 
 function CopyToProfileButton({ currentProfileId, scenarioId }) {
@@ -1605,27 +1740,9 @@ function CopyToProfileButton({ currentProfileId, scenarioId }) {
       <button onClick={() => setOpen(o => !o)} style={btnStyle} title="Copy this scenario into another profile">⧉ Copy to…</button>
       {msg && <span style={{ fontSize: 11, marginLeft: 8, color: msg.startsWith('✓') ? '#10B981' : '#EF4444' }}>{msg}</span>}
       {open && (
-        <div style={{
-          position: 'absolute', top: 32, right: 0, zIndex: 200, width: 220,
-          background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 6,
-          boxShadow: '0 8px 24px rgba(0,0,0,0.35)'
-        }}>
-          <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em',
-            color: 'var(--text-muted)', padding: '4px 8px' }}>Copy into profile</div>
-          {profiles.length === 0 ? (
-            <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '8px' }}>No other profiles yet.</div>
-          ) : profiles.map(p => (
-            <button key={p.id} onClick={() => copy(p)} style={{
-              display: 'block', width: '100%', textAlign: 'left', padding: '7px 8px', borderRadius: 6,
-              background: 'transparent', border: 'none', color: 'var(--text)', cursor: 'pointer', fontSize: 12
-            }}
-              onMouseEnter={e => e.currentTarget.style.background = 'var(--surface2)'}
-              onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
-              {p.name}
-              <span style={{ display: 'block', fontSize: 10, color: 'var(--text-muted)' }}>{p.base_url}</span>
-            </button>
-          ))}
-        </div>
+        <PickerMenu title="Copy into profile" empty="No other profiles yet."
+          items={profiles.map(p => ({ id: p.id, name: p.name, sub: p.base_url, raw: p }))}
+          onPick={copy} onClose={() => setOpen(false)} />
       )}
     </div>
   )
@@ -1663,26 +1780,10 @@ function CopyStepsToScenarioButton({ scenarios, currentScenarioId, stepIds, onCo
       </button>
       {msg && <span style={{ fontSize: 11, marginLeft: 8, color: msg.startsWith('✓') ? '#10B981' : '#EF4444' }}>{msg}</span>}
       {open && (
-        <div style={{
-          position: 'absolute', top: 32, left: 0, zIndex: 200, width: 220,
-          background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 6,
-          boxShadow: '0 8px 24px rgba(0,0,0,0.35)'
-        }}>
-          <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em',
-            color: 'var(--text-muted)', padding: '4px 8px' }}>Append {stepIds.length} step{stepIds.length !== 1 ? 's' : ''} to</div>
-          {targets.length === 0 ? (
-            <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '8px' }}>No other scenarios in this profile.</div>
-          ) : targets.map(s => (
-            <button key={s.id} onClick={() => copy(s)} style={{
-              display: 'block', width: '100%', textAlign: 'left', padding: '7px 8px', borderRadius: 6,
-              background: 'transparent', border: 'none', color: 'var(--text)', cursor: 'pointer', fontSize: 12
-            }}
-              onMouseEnter={e => e.currentTarget.style.background = 'var(--surface2)'}
-              onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
-              {s.name}
-            </button>
-          ))}
-        </div>
+        <PickerMenu align="left" empty="No other scenarios in this profile."
+          title={`Append ${stepIds.length} step${stepIds.length !== 1 ? 's' : ''} to`}
+          items={targets.map(s => ({ id: s.id, name: s.name }))}
+          onPick={copy} onClose={() => setOpen(false)} />
       )}
     </div>
   )
@@ -1814,6 +1915,9 @@ export default function ScenarioBuilder({ navigate, ctx }) {
   const [expandedIds, setExpandedIds] = useState(() => new Set())
   const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [collapsedGroups, setCollapsedGroups] = useState(() => new Set())   // groupStart ids hidden
+  const [ctxMenu, setCtxMenu] = useState(null)   // { x, y, ids, anchor } right-click menu on a step
+  const [clipMsg, setClipMsg] = useState(null)   // transient copy/paste feedback
+  const flashTimer = useRef(null)
   const [dragId, setDragId] = useState(null)     // step/group being dragged
   const [overId, setOverId] = useState(null)     // drop-before target (for the indicator line)
   const [activeId, setActiveId] = useState(null) // last-clicked step (highlight)
@@ -2071,14 +2175,109 @@ export default function ScenarioBuilder({ navigate, ctx }) {
     if (!tab.active) return
     const onKey = (e) => {
       if (!((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z'))) return
-      const t = e.target
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+      if (isTyping(e.target)) return
       e.preventDefault()
       undo()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [steps, active, tab.active])  // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Copy / paste steps between scenarios ─────────────────────────────────────
+  // Ctrl/Cmd+C puts the checked steps on an app clipboard; Ctrl/Cmd+V appends them to whichever
+  // scenario is open (another profile's too — step ids are global). Dragging a step onto a
+  // sidebar scenario does the same with the mouse.
+  function flash(text) {
+    setClipMsg(text)
+    clearTimeout(flashTimer.current)
+    flashTimer.current = setTimeout(() => setClipMsg(null), 2800)
+  }
+
+  // Right-clicking a step inside the tick-box selection acts on the whole selection; outside it,
+  // on that one step (its whole unit) without disturbing what's ticked.
+  function openStepMenu(id, x, y) {
+    const base = selectedIds.has(id) && selectedIds.size > 1 ? [...selectedIds] : [id]
+    setCtxMenu({ x, y, anchor: id, ids: expandUnits(base) })
+  }
+
+  async function runStepMenu(kind, target) {
+    const { ids, anchor } = ctxMenu
+    setCtxMenu(null)
+    if (kind === 'copy' || kind === 'cut') return putOnClipboard(ids, kind === 'cut')
+    if (kind === 'paste')     return pasteStepsInto(active, stepClipboard.ids, { cut: stepClipboard.cut, afterId: anchor })
+    if (kind === 'duplicate') return pasteStepsInto(active, ids, { afterId: anchor })
+    if (kind === 'copyTo')    return pasteStepsInto(target, ids)
+    if (kind === 'moveTo')    return pasteStepsInto(target, ids, { cut: true })
+    if (kind === 'delete') {
+      if (!(await confirmDialog(`Delete ${ids.length} step${ids.length !== 1 ? 's' : ''}?`, { confirmText: 'Delete', danger: true }))) return
+      for (const id of ids) await window.api.deleteStep(id)
+      setSteps(await window.api.getSteps(active.id))
+      setSelectedIds(new Set())
+    }
+  }
+
+  function putOnClipboard(ids, cut) {
+    stepClipboard = { ids, cut }
+    flash(`${cut ? '✂' : '⧉'} ${ids.length} step${ids.length !== 1 ? 's' : ''} ${cut ? 'cut' : 'copied'} — Ctrl+V in any scenario`)
+  }
+
+  const expandUnits = (ids) => expandUnitsIn(steps, ids)
+
+  // Copy (or move, with `cut`) steps into `scenario`. copySteps always appends, so when an anchor
+  // is given we reorder the fresh copies in behind it — pasting "below this step" instead of at the
+  // very end. Originals are deleted only after the copy came back ok, so nothing is lost on failure.
+  async function pasteStepsInto(scenario, ids, { cut = false, afterId = null } = {}) {
+    if (!ids.length || (scenario.id === active?.id && cut && !afterId)) return
+    if (scenario.locked) return flash(`✗ ${scenario.name} is locked`)
+    const sameScenario = scenario.id === active?.id
+    const res = await window.api.copySteps(ids, scenario.id)
+    if (!res?.ok) return flash(`✗ ${res?.error || 'Copy failed'}`)
+
+    if (cut) for (const id of ids) await window.api.deleteStep(id)
+
+    if (sameScenario || cut) {
+      let fresh = await window.api.getSteps(active.id)
+      // Anchor on the END of the unit, so pasting next to a Group/If lands after its body.
+      const ai = steps.findIndex(s => s.id === afterId)
+      const anchor = ai >= 0 ? steps[unitRange(steps, ai)[1]].id : null
+      const order = sameScenario && anchor ? placeAfter(fresh.map(s => s.id), res.count, anchor) : null
+      if (order) {
+        await window.api.reorderSteps(active.id, order)
+        fresh = await window.api.getSteps(active.id)
+      }
+      setSteps(fresh)
+      setSelectedIds(new Set())
+    }
+    const n = res.count
+    flash(`✓ ${cut ? 'Moved' : 'Copied'} ${n} step${n !== 1 ? 's' : ''} → ${scenario.name}`)
+    if (cut) stepClipboard = { ids: [], cut: false }
+  }
+
+  useEffect(() => {
+    if (!tab.active) return
+    const onKey = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return
+      const k = e.key.toLowerCase()
+      if (k !== 'c' && k !== 'x' && k !== 'v') return
+      if (isTyping(e.target)) return
+      if (k === 'v') {
+        if (!stepClipboard.ids.length || !active || active.locked) return
+        e.preventDefault()
+        pasteStepsInto(active, stepClipboard.ids, { cut: stepClipboard.cut, afterId: activeId })
+        return
+      }
+      // Ticked step cards win over any stray text selection — shift-clicking checkboxes leaves
+      // one behind, and that was swallowing the shortcut. Text copy still works with nothing ticked.
+      if (!selectedIds.size) return
+      if (k === 'x' && active?.locked) return
+      e.preventDefault()
+      putOnClipboard(expandUnits([...selectedIds]), k === 'x')
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [steps, active, selectedIds, activeId, tab.active])  // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => () => clearTimeout(flashTimer.current), [])
 
   async function loadScenarios() {
     const data = await window.api.getScenarios(profileId)
@@ -2360,28 +2559,6 @@ export default function ScenarioBuilder({ navigate, ctx }) {
 
   // The contiguous span [start,end] of the "unit" at idx: a whole group (start→matched end)
   // if idx is a group marker, otherwise just the single step. Used for block-aware moves.
-  function unitRange(arr, idx) {
-    const s = arr[idx]
-    if (isBlockStart(s.action)) {
-      let depth = 1, j = idx + 1
-      while (j < arr.length && depth > 0) {
-        if (isBlockStart(arr[j].action)) depth++
-        else if (isBlockEnd(arr[j].action)) { depth--; if (depth === 0) break }
-        j++
-      }
-      return [idx, Math.min(j, arr.length - 1)]
-    }
-    if (isBlockEnd(s.action)) {
-      let depth = 1, j = idx - 1
-      while (j >= 0 && depth > 0) {
-        if (isBlockEnd(arr[j].action)) depth++
-        else if (isBlockStart(arr[j].action)) { depth--; if (depth === 0) break }
-        j--
-      }
-      return [Math.max(j, 0), idx]
-    }
-    return [idx, idx]
-  }
 
   // Move a step OR a whole group, swapping with the adjacent sibling at the same nesting
   // level. Won't move a unit out of (or into) its parent group — that keeps pairing intact.
@@ -2607,6 +2784,11 @@ export default function ScenarioBuilder({ navigate, ctx }) {
   // ── Main builder ──────────────────────────────────────────────────────────
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 80px - var(--tabbar-h))', overflow: 'hidden' }}>
+      {ctxMenu && (
+        <StepContextMenu at={ctxMenu} ids={ctxMenu.ids} clip={stepClipboard} locked={locked}
+          scenarios={scenarios} currentScenarioId={active?.id}
+          onAct={runStepMenu} onClose={() => setCtxMenu(null)} />
+      )}
 
       {/* Top bar */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14, flexShrink: 0 }}>
@@ -2721,8 +2903,19 @@ export default function ScenarioBuilder({ navigate, ctx }) {
                       isDragging={dragSid === s.id}
                       onDragStart={() => setDragSid(s.id)}
                       onDragEnd={() => { setDragSid(null); setOverSid(null) }}
-                      onDragOver={e => { if (dragSid) { e.preventDefault(); setOverSid(s.id) } }}
-                      onDrop={e => { e.preventDefault(); reorderScenarioByDrag(dragSid, s.id); setDragSid(null); setOverSid(null) }}
+                      onDragOver={e => { if (dragSid || (dragId && s.id !== active?.id)) { e.preventDefault(); setOverSid(s.id) } }}
+                      title={dragId ? 'Drop to move these steps here — hold Ctrl to copy instead' : undefined}
+                      onDrop={e => {
+                        e.preventDefault()
+                        if (dragId) {
+                          // Plain drag moves (what dragging means everywhere else); Ctrl/Alt copies.
+                          if (s.id !== active?.id && !active?.locked) {
+                            const ids = expandUnits(selectedIds.has(dragId) && selectedIds.size > 1 ? [...selectedIds] : [dragId])
+                            pasteStepsInto(s, ids, { cut: !(e.ctrlKey || e.altKey) })
+                          }
+                        } else reorderScenarioByDrag(dragSid, s.id)
+                        setDragSid(null); setOverSid(null)
+                      }}
                     />
                   ))
                 })()}
@@ -2837,6 +3030,9 @@ export default function ScenarioBuilder({ navigate, ctx }) {
                   <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                     {steps.length} step{steps.length !== 1 ? 's' : ''}
                   </span>
+                  {clipMsg && (
+                    <span style={{ fontSize: 11, fontWeight: 600, color: clipMsg.startsWith('✗') ? '#EF4444' : '#10B981' }}>{clipMsg}</span>
+                  )}
                   <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
                     <RunDataPicker options={runSetOptions} value={scenarioSetId} onChange={setScenarioDataSetId} compact />
                     <button className="btn-primary" onClick={() => navigate('run', { profileId, scenarioId: active.id, scenarioName: active.name, dataSetId: scenarioSetId })}
@@ -2847,7 +3043,7 @@ export default function ScenarioBuilder({ navigate, ctx }) {
                     {/* Lock/Unlock lives in each scenario row's ⋯ menu — no duplicate button here. */}
                     {selectedIds.size > 0 && !locked && (
                       <>
-                        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{selectedIds.size} selected · drag any one to move them together</span>
+                        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{selectedIds.size} selected · right-click for copy / move · Ctrl+C, Ctrl+X, Ctrl+V</span>
                         <button onClick={groupSelected} title="Wrap these steps in a group (then name it / make it repeat)"
                           style={{ background: 'var(--accent-dim)', border: '1px solid var(--accent)', borderRadius: 6,
                           padding: '5px 8px', fontSize: 11, fontWeight: 600, color: 'var(--accent)', cursor: 'pointer' }}>
@@ -3026,7 +3222,8 @@ export default function ScenarioBuilder({ navigate, ctx }) {
                           onDragOverStep={(id) => setOverId(id)}
                           onDropStep={(id) => onDropBefore(id)}
                           onDragEndStep={() => { setDragId(null); setOverId(null) }}
-                          onActivate={(id) => setActiveId(id)} />
+                          onActivate={(id) => setActiveId(id)}
+                          onContextMenuStep={openStepMenu} />
                         </div>
                       )
                     })

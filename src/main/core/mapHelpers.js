@@ -114,18 +114,31 @@ export async function mapSetZoom({ mapVar = 'map', zoom = null, delta = null, lo
 }
 
 /**
- * Read which layers the live map is actually carrying, and whether the matched one is visible.
+ * Read which layers the live map is actually DRAWING, and why any match isn't.
  *
  * Why not just watch the network: toggling a layer off and back on usually fires NO request —
  * the tiles are already cached, so an identical GetMap URL never leaves the browser. The layer
  * tree's state lives on the map object, not on the wire, so that's where it has to be read.
+ *
+ * Why not just getVisible(): a layer reports visible:true while painting absolutely nothing —
+ * opacity 0, or a view sitting outside its zoom/resolution window, or a group above it carrying
+ * either. OL decides this in LayerGroup.getLayerStatesArray + inView(), so we carry state down
+ * the same way it does (visible ANDs, opacity multiplies, zoom/resolution windows intersect)
+ * instead of trusting the flag on the leaf.
  *
  * Identity is deliberately loose. A tester knows the layer by whatever the app's tree calls it,
  * so every scalar property on the layer is a candidate (title, name, LAYERNAME, LAYERID …) plus
  * each entry of the source's LAYERS param. Non-matches are returned in `names` so a failed
  * assertion doubles as "here's what IS on the map, copy the right string".
  *
- * Returns { found, visible, names } or { error }.
+ * A name can land three ways, and they are NOT the same question:
+ *   one leaf       → that layer draws, or it doesn't.
+ *   several leaves → ambiguous: we can't tell which was meant, so all of them have to draw.
+ *   a GROUP name   → the tester ticked one node in the tree ("LCP"); it counts as drawing when
+ *                    ANY layer under it draws. Leaf matches win, so a group is only consulted
+ *                    when nothing matched by its own name.
+ *
+ * Returns { found, matched, drawn, names, hidden[{name,why}] } or { error }.
  */
 export async function mapLayerState({ mapVar = 'map', match = '' }) {
   let map = window[mapVar]
@@ -143,40 +156,167 @@ export async function mapLayerState({ mapVar = 'map', match = '' }) {
     return { error: `No OpenLayers map found on the page (looked for window.${mapVar}, then scanned the globals) — the map may not be initialised yet` }
   }
 
+  // Where the view sits decides whether an in-range layer draws at all. A half-built map (or a
+  // test fixture) may expose neither reading — then that rule simply isn't applied, rather than
+  // failing a layer over a number we don't have.
+  let zoom = null, res = null
+  try {
+    const view = map.getView()
+    if (view && typeof view.getZoom === 'function') { const z = view.getZoom(); zoom = (z == null || Number.isNaN(z)) ? null : Number(z) }
+    if (view && typeof view.getResolution === 'function') { const r = view.getResolution(); res = (r == null || Number.isNaN(r)) ? null : Number(r) }
+  } catch (e) { /* no view — skip the zoom rule */ }
+
   // Rendering/geometry properties are never how a tester names a layer; skipping them keeps the
   // "layers found" list readable instead of a wall of numbers.
   const SKIP = { source: 1, map: 1, opacity: 1, visible: 1, zIndex: 1, extent: 1, className: 1, preload: 1, minZoom: 1, maxZoom: 1, minResolution: 1, maxResolution: 1 }
-  const rows = []
-  const walk = (coll, parentVisible) => {
+  // Boilerplate in a GIS endpoint path. Dropping it leaves the one segment that names the
+  // service — .../arcgisserver/services/POLE_INV1_GRP1_MIL1/MapServer/WMSServer.
+  const URL_SKIP = { arcgisserver: 1, geoserver: 1, services: 1, service: 1, mapserver: 1, wmsserver: 1, featureserver: 1, imageserver: 1, wms: 1, wmts: 1, wfs: 1, ows: 1, rest: 1, gwc: 1, tile: 1, tiles: 1, export: 1, api: 1, public: 1, geowebcache: 1 }
+  const rows = []        // leaves: the things that actually paint
+  const groupNames = []  // branch nodes: the things a tester clicks in the tree
+  const num = (l, fn, dflt) => {
+    try { const v = typeof l[fn] === 'function' ? l[fn]() : null; return (v == null || Number.isNaN(v)) ? dflt : Number(v) } catch (e) { return dflt }
+  }
+  const idsOf = (l) => {
+    const ids = []      // this layer's own identity
+    const srcIds = []   // the endpoint it comes from — shared with every sibling sublayer
+    let props = {}
+    try { props = l.getProperties ? l.getProperties() : {} } catch (e) { /* none */ }
+    for (const k in props) {
+      if (SKIP[k]) continue
+      const v = props[k]
+      if (typeof v === 'string' || typeof v === 'number') ids.push(String(v))
+    }
+    try {
+      const src = typeof l.getSource === 'function' ? l.getSource() : null
+      const params = src && src.getParams ? src.getParams() : null
+      // WMS packs the real layer list into one param — a toggle usually rewrites THIS, not the
+      // OL layer list, so it's the identity that actually tracks the tree.
+      if (params && params.LAYERS != null) String(params.LAYERS).split(',').forEach((x) => ids.push(x.trim()))
+      // …but on ArcGIS that param is a bare sublayer index ("0", "3"), and every layer of the
+      // service can carry the SAME id property. The service name in the URL is then the only
+      // thing a tester could recognise, so each distinctive path segment counts as a name —
+      // a SERVICE name, held apart from the layer's own, because one endpoint can back dozens
+      // of tree nodes that are independently switched.
+      let urls = []
+      if (src && typeof src.getUrls === 'function') urls = src.getUrls() || []
+      else if (src && typeof src.getUrl === 'function') { const u = src.getUrl(); if (typeof u === 'string') urls = [u] }
+      urls.forEach((u) => {
+        let path = String(u)
+        try { path = new URL(u, window.location.href).pathname } catch (e) { /* relative or odd — split as-is */ }
+        path.split('/').forEach((seg) => {
+          const s = seg.trim()
+          // {z}/{x}/{y}.png and friends are a tile template, not a name — and they arrive
+          // percent-encoded, which is how they slipped into the list as "%7Bz%7D".
+          if (s.length <= 2 || URL_SKIP[s.toLowerCase()]) return
+          if (s.indexOf('{') >= 0 || s.indexOf('}') >= 0 || s.indexOf('%7B') >= 0 || s.indexOf('%7b') >= 0) return
+          srcIds.push(s)
+        })
+      })
+    } catch (e) { /* no source */ }
+    return { ids: ids.filter(Boolean), srcIds: srcIds.filter(Boolean) }
+  }
+
+  const walk = (coll, inh) => {
     coll.forEach((l) => {
-      let vis = parentVisible
-      try { vis = parentVisible && l.getVisible() } catch (e) { /* keep parent's */ }
-      // A hidden GROUP hides its children even though each child still reports visible:true,
-      // so visibility is carried down rather than read per-layer.
-      if (typeof l.getLayers === 'function') return walk(l.getLayers(), vis)
-      const ids = []
-      let props = {}
-      try { props = l.getProperties ? l.getProperties() : {} } catch (e) { /* none */ }
-      for (const k in props) {
-        if (SKIP[k]) continue
-        const v = props[k]
-        if (typeof v === 'string' || typeof v === 'number') ids.push(String(v))
+      let ownVisible = true
+      try { ownVisible = typeof l.getVisible === 'function' ? !!l.getVisible() : true } catch (e) { /* assume on */ }
+      const ownOpacity = num(l, 'getOpacity', 1)
+      // Exactly what OL does to a group's children: AND the visibility, multiply the opacity,
+      // intersect both windows. Own values are kept too, so a failure can say whether it's this
+      // layer or the group above it that's holding it back.
+      const st = {
+        ownVisible, parentVisible: inh.visible, visible: inh.visible && ownVisible,
+        ownOpacity, opacity: inh.opacity * ownOpacity,
+        minZoom: Math.max(inh.minZoom, num(l, 'getMinZoom', -Infinity)),
+        maxZoom: Math.min(inh.maxZoom, num(l, 'getMaxZoom', Infinity)),
+        minRes: Math.max(inh.minRes, num(l, 'getMinResolution', 0)),
+        maxRes: Math.min(inh.maxRes, num(l, 'getMaxResolution', Infinity)),
+        path: inh.path
       }
-      try {
-        const src = l.getSource()
-        const params = src && src.getParams ? src.getParams() : null
-        // WMS packs the real layer list into one param — a toggle usually rewrites THIS, not the
-        // OL layer list, so it's the identity that actually tracks the tree.
-        if (params && params.LAYERS != null) String(params.LAYERS).split(',').forEach((x) => ids.push(x.trim()))
-      } catch (e) { /* no source */ }
-      rows.push({ ids: ids.filter(Boolean), visible: !!vis })
+      const { ids, srcIds } = idsOf(l)
+      // A branch in the tree is a name a tester will type ("FTTH", "LCP") but it paints nothing
+      // itself, so it never becomes a row — it is remembered as a path on the leaves below it.
+      if (typeof l.getLayers === 'function') {
+        ids.forEach((x) => groupNames.push(x))
+        return walk(l.getLayers(), { ...st, path: inh.path.concat(ids) })
+      }
+      rows.push({ ids, srcIds, path: inh.path, st })
     })
   }
-  walk(map.getLayers(), true)
+  walk(map.getLayers(), { visible: true, opacity: 1, minZoom: -Infinity, maxZoom: Infinity, minRes: 0, maxRes: Infinity, path: [] })
+
+  // OL's inView(), same comparisons: resolution is half-open, zoom is exclusive at the bottom.
+  const drawn = (st) => st.visible && st.opacity > 0 &&
+    (res == null || (res >= st.minRes && res < st.maxRes)) &&
+    (zoom == null || (zoom > st.minZoom && zoom <= st.maxZoom))
+
+  // The first rule that stops it, in the order a tester would go looking — and naming the control
+  // they would actually touch (this layer's switch, or the group's).
+  const why = (st) => {
+    if (!st.ownVisible) return 'switched off'
+    if (!st.parentVisible) return 'inside a group that is switched off'
+    if (st.ownOpacity === 0) return 'fully transparent'
+    if (st.opacity === 0) return 'inside a group that is fully transparent'
+    const at = zoom == null ? '' : ', the map is at z' + (Math.round(zoom * 100) / 100)
+    const bits = []
+    if (st.minZoom > -Infinity) bits.push('above z' + st.minZoom)
+    if (st.maxZoom < Infinity) bits.push('up to z' + st.maxZoom)
+    if (bits.length) return 'outside its zoom range: draws ' + bits.join(' and ') + at
+    return 'outside its resolution range' + (res == null ? '' : ' (the map is at ' + res + ')')
+  }
 
   const needle = String(match || '').trim().toLowerCase()
-  const names = [...new Set(rows.reduce((a, r) => a.concat(r.ids), []))].slice(0, 40)
-  if (!needle) return { found: false, visible: false, names }
-  const hits = rows.filter((r) => r.ids.some((s) => s.toLowerCase().includes(needle)))
-  return { found: hits.length > 0, visible: hits.some((r) => r.visible), names }
+  const hit = (list) => list.some((s) => s.toLowerCase().includes(needle))
+  // Group and service names belong in the list too — "LCP" or "POLE_INV1" is what the tester
+  // reads off the tree, so it has to be copyable out of a failure even though no leaf is
+  // called that.
+  const names = [...new Set(rows.reduce((a, r) => a.concat(r.ids, r.srcIds), groupNames.slice()))].slice(0, 40)
+  if (!needle) return { found: false, matched: 0, drawn: 0, names, hidden: [] }
+
+  // 36 copies of "LAYERGROUP1 — switched off" help nobody. Say each distinct reason once, with
+  // a count, and cap the list.
+  const reasons = (list) => {
+    const seen = []
+    list.forEach((r) => {
+      const name = r.ids[0] || r.srcIds[0] || '(unnamed layer)'
+      const w = why(r.st)
+      const same = seen.find((e) => e.name === name && e.why === w)
+      if (same) { same.n++; return }
+      seen.push({ name, why: w, n: 1 })
+    })
+    const out = seen.slice(0, 6).map((e) => ({ name: e.name, why: e.why + (e.n > 1 ? ' (\u00d7' + e.n + ')' : '') }))
+    if (seen.length > 6) out.push({ name: '\u2026', why: (seen.length - 6) + ' more' })
+    return out
+  }
+
+  // One tick in the tree is one question — did anything it covers paint? Used for a group node
+  // and for a service name, because neither is a single layer.
+  const anyOf = (list) => {
+    const anyDrawn = list.some((r) => drawn(r.st))
+    return { found: true, matched: 1, drawn: anyDrawn ? 1 : 0, names, hidden: anyDrawn ? [] : reasons(list) }
+  }
+
+  // Tier 1 — the layer's own name. Several matches here really are ambiguous: they are separate
+  // layers that happen to be named alike, so we cannot tell which one was meant and all must draw.
+  const leaves = rows.filter((r) => hit(r.ids))
+  if (leaves.length) {
+    const blocked = leaves.filter((r) => !drawn(r.st))
+    return {
+      found: true, matched: leaves.length, drawn: leaves.length - blocked.length, names,
+      hidden: reasons(blocked)
+    }
+  }
+
+  // Tier 2 — a branch the tester ticked.
+  const under = rows.filter((r) => hit(r.path))
+  if (under.length) return anyOf(under)
+
+  // Tier 3 — an endpoint name. One ArcGIS service backs dozens of tree nodes (PPGIS: 39 OL
+  // layers behind one URL), and a tick lights up a handful of them. Demanding all 39 would fail
+  // every time; the honest question is the group one — did this service put anything on screen?
+  const svc = rows.filter((r) => hit(r.srcIds))
+  if (svc.length) return anyOf(svc)
+
+  return { found: false, matched: 0, drawn: 0, names, hidden: [] }
 }

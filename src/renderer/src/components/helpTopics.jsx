@@ -491,7 +491,7 @@ export const TOPICS = [
       <h3>Check the map</h3>
       <p>A map is a picture, so normal checks can't see what's on it. Use one of these three:</p>
       <Table head={['Question', 'Use', 'Good for']} rows={[
-        ['Is the layer switched on?', <Ui>Assert Map Layer</Ui>, 'Layer toggles. Enter the name as the layer tree shows it. If it fails, the error lists the layers that exist.'],
+        ['Is the layer actually drawing?', <Ui>Assert Map Layer</Ui>, 'Layer toggles. Ticked but transparent, under a switched-off group, or outside its zoom range all fail with the reason.'],
         ['Did something actually draw?', <Ui>Assert Map Changed</Ui>, 'Proving the layer appeared, by comparing one box of the map.'],
         ['Did the server send it?', <Ui>Assert Request Succeeded</Ui>, 'Tile and data calls. It also catches errors sent back with status 200.']
       ]} />
@@ -499,7 +499,15 @@ export const TOPICS = [
       <p>By default it compares the box with the map's previous capture. To compare against a known good picture, put a <Code>step-N-map.png</Code> from a good run into <strong>Reference image</strong>. Clicking that box opens the folder where runs are saved.</p>
       <p>While recording, <Path items={['✓ Assert ▾', 'Part of the screen repainted']} /> lets you choose the box and saves a reference picture on the spot.</p>
       <Warn>Only use it when the layer is the one thing that changed. A zoom or pan in between repaints the whole map, so the check passes for the wrong reason. Use Assert Map Layer there instead.</Warn>
+      <h3>Naming the layer</h3>
+      <p>The label in the layer tree is written by the app's sidebar — it often isn't stored on the map at all, so typing it can fail with <em>not on the map</em>. Don't hunt for the real name: put a nonsense name like <Code>zzz</Code> in the step, run it once, and the failure lists every name the map answers to. Copy the right one back.</p>
+      <Table head={['What you type', 'Passes when']} rows={[
+        ['A layer name', 'That layer draws. If your text matches two layers, both have to draw.'],
+        ['A group in the tree', 'Anything under it draws — one tick is one question.'],
+        ['A service name from its URL', 'Anything from that service draws. On ArcGIS this is usually the only readable name, since the layers share one id and differ by a number.']
+      ]} />
       <Tip>A switched-off layer that's switched back on often sends no request at all. For toggles, use Assert Map Layer rather than Assert Request Succeeded.</Tip>
+      <Warn>OpenLayers draws a layer when the zoom is <em>above</em> its minimum — a layer with minZoom 14 does not draw at exactly z14. Zoom to 15.</Warn>
     </>
   },
 

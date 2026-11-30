@@ -436,6 +436,16 @@ file; run all its web profiles in parallel; copy a profile between projects.
 Map Changed compares a box of it, Assert Request Succeeded checks the call behind it (response type, not
 just status). Recording captures map clicks as coordinates and offers a nine-box region check.
 
+Assert Map Layer mirrors how OpenLayers itself decides what paints rather than trusting `getVisible()`:
+group state is carried down the tree the way `LayerGroup.getLayerStatesArray` does it (visible ANDs, opacity
+multiplies, zoom/resolution windows intersect) and the verdict uses `inView()`'s comparisons, so a layer that
+is switched on but transparent, out of zoom range, or under a hidden group fails with which rule stopped it.
+A name resolves in three tiers — the layer's own name (ambiguous matches must all draw), a tree group, or the
+service name taken from the endpoint URL (either of the last two passes when anything it covers draws). That
+last tier is what makes ArcGIS testable: one MapServer backs dozens of layers that share an `id` and differ
+only by a numeric `LAYERS` index, so the service name is the only string a tester could recognise. See
+[docs/SELECTOR-RECIPES.md](docs/SELECTOR-RECIPES.md) for the tester-facing version.
+
 **Android (beta):** native steps through Appium (`nativeRunner.js`) with **📱 Pick from screen** over adb
 (`nativePicker.js`). No recorder yet, and the Appium server must already be running.
 

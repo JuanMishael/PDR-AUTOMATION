@@ -264,3 +264,94 @@ between rows (`Delete(42)`), and prefix matching ignores them.
 **Don't turn on Dispatch DOM event just because the element looks unusual.** An inline
 `onclick=` fires on a normal click. Reach for that toggle only after a plain click has
 actually failed — see the jQuery UI section above.
+
+---
+
+## Naming a map layer (Assert Map Layer)
+
+**Symptom:** The layer tree clearly says **Pole Inventory**, you type that into
+**Assert Map Layer**, and the run comes back with:
+
+```
+Layer Pole Inventory is not on the map.
+Layers on the map: 0, LAYERGROUP1, 3, 2, 4, 5, 6, 706214, MEASURE, Polygon, …
+```
+
+The tree label is written by the app's own sidebar code. It usually isn't stored on the
+OpenLayers layer object at all, so the check has nothing to match it against. You have to name
+the layer the way the *map* knows it, not the way the screen shows it.
+
+### Find the name without guessing
+
+Don't hunt for it. Make the step fail on purpose and read the answer:
+
+1. Add **Assert Map Layer** with a nonsense name — `zzz` works.
+2. Run the scenario.
+3. The failure lists every name the map will answer to. Copy the right one back into the step.
+
+That list is the whole vocabulary: layer names, group names, and service names.
+
+### The three kinds of name
+
+The question the check asks depends on *which* kind you typed.
+
+| You typed | Example | Passes when |
+|---|---|---|
+| A layer's own name | `FOC PRIMARY AERIAL` | **that layer** is drawing. Matching is substring and case-insensitive, so if your text hits two layers, **both** have to draw — otherwise there's no telling which one you meant |
+| A group (branch) node | `LCP`, `FTTH` | **anything under it** draws. One tick in the tree is one question; sub-layers are routinely off and that's normal |
+| A service name from the endpoint URL | `POLE_INV1` | **anything from that service** draws — see below |
+
+### ArcGIS / WMS services
+
+An ArcGIS MapServer gives you very little to work with. A real example:
+
+```
+https://host.example/arcgisserver/services/POLE_INV1_GRP1_MIL1/MapServer/WMSServer
+                                           └─────────┬───────┘
+                                        the only readable name
+```
+
+- The layer's `id` is often **shared by every layer of the service** (`LAYERGROUP1` on all 39 of
+  them). Typing that is a guaranteed red — it's a layer name, so all 39 would have to draw.
+- Sub-layers are identified by a **numeric index** (`0`, `3`, `4`) — the `LAYERS` parameter.
+  Nothing a person would recognise.
+- So the **service name in the URL** is what to type. A substring is enough: `POLE_INV1`.
+
+One tick in the tree can switch on several sub-layers of one service, and leave dozens of others
+off. That's why a service name passes when *any* of its layers draws — demanding all of them
+would fail on a perfectly healthy map.
+
+**The trade-off:** a service name proves *"something from Pole Inventory drew"*, not *"the right
+sub-layers drew"*. When you need that precision, pair the step with **Assert Map Changed**, which
+compares actual pixels.
+
+### Ticked but not drawing
+
+The check fails a layer that is switched on but painting nothing, and says which rule stopped it:
+
+| Reason in the failure | What to do |
+|---|---|
+| `switched off` | The toggle didn't take. Real finding |
+| `inside a group that is switched off` | The parent node in the tree is off, not this layer |
+| `fully transparent` | Opacity is at 0 — usually a slider, not a bug in your test |
+| `outside its zoom range: draws above z14, the map is at z10` | Add a **Map Zoom** step before the assert |
+
+That last one is the common one. Many trees show a **⊘** next to a layer that won't render at the
+current zoom — same condition.
+
+> **Zoom bounds are exclusive at the bottom.** OpenLayers draws when `zoom > minZoom`. A layer with
+> `minZoom 14` does **not** draw at exactly z14 — zoom to 15.
+
+### Rules of thumb
+
+- **Toggle, assert, then zoom.** A zoom between the toggle and the assert changes which layers
+  render, so the step answers a different question than the one you meant to ask.
+- **Assert both directions.** Tick → assert on, untick → assert off. Asserting "on" alone passes
+  for a layer that was already on before your test touched it.
+- **Asserting OFF passes when the layer isn't in the tree at all.** Some apps remove a layer on
+  toggle-off instead of hiding it; both count as off.
+- **Leave _Map global name_ blank.** It only matters if the page doesn't expose its map as
+  `window.map`, and the check scans the page's globals before giving up anyway.
+- A layer toggle usually sends **no network request** — the tiles are already cached, so the
+  identical URL never leaves the browser. Use this check, not **Assert Request Succeeded**, for
+  toggles.

@@ -237,10 +237,10 @@ export const ACTION_DEFS = {
   // the interaction being tested. Reads the live map instead. Name it however the app's tree does —
   // title, LAYERNAME, LAYERID, or a WMS LAYERS entry all match, and a failure lists what IS there.
   assertMapLayer: {
-    label: 'Assert Map Layer', category: 'Assertions', help: 'Pass only if a named layer is switched on, or off, on the live map.',
+    label: 'Assert Map Layer', category: 'Assertions', help: 'Pass only if a named layer is actually drawing on the live map, or is off as expected.',
     summary: p => `${p.layer || '?'} ${p.visible === false ? 'off' : 'on'}`,
     params: [
-      { key: 'layer', label: 'Layer name or id', placeholder: 'FOC PRIMARY AERIAL' },
+      { key: 'layer', label: 'Layer or group name', placeholder: 'LCP — copy it exactly as the layer tree shows it' },
       { key: 'visible', label: 'Should be showing on the map', type: 'boolean', default: true },
       { key: 'mapVar', label: 'Map global name (advanced)', placeholder: 'map' }
     ]

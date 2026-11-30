@@ -807,15 +807,34 @@ function actionToCode(action, p, baseUrl, { outputDir = '', index = 0 } = {}) {
       const mapVar = (p.mapVar || 'map').trim() || 'map'
       const wantOn = p.visible !== false
       return `{
-      const _r = await page.evaluate((${mapLayerState.toString()}), { mapVar: ${JSON.stringify(mapVar)}, match: ${match} });
+      let _r;
+      // Poll instead of judging the first frame. A zoom/pan animation is pure client-side, so
+      // _settle (which waits on the network) is blind to it, and mid-animation the view reports a
+      // resolution the layer is briefly outside of. Exits on the first good read, so the pass path
+      // still costs one evaluate. The same window covers a layer added late by a toggle's fetch.
+      for (let _i = 0; _i < 15; _i++) {
+        _r = await page.evaluate((${mapLayerState.toString()}), { mapVar: ${JSON.stringify(mapVar)}, match: ${match} });
+        if (_r.error || (${wantOn} ? _r.drawn > 0 : _r.drawn === 0)) break;
+        await page.waitForTimeout(100);
+      }
       if (_r.error) throw new Error(_r.error);
-      const _on = ${wantOn};
       // The layer list rides along on every failure — a wrong name is the likeliest mistake, and
       // this turns the error into "here is what IS on the map, copy one of these".
       const _avail = _r.names.length ? '\\nLayers on the map: ' + _r.names.join(', ') : '';
-      if (_on && !_r.found) throw new Error('Layer ' + ${match} + ' is not on the map.' + _avail);
-      if (_on && !_r.visible) throw new Error('Layer ' + ${match} + ' is on the map but hidden — the toggle did not turn it on.' + _avail);
-      if (!_on && _r.visible) throw new Error('Layer ' + ${match} + ' is still visible — expected the toggle to turn it off.' + _avail);
+      const _why = _r.hidden.length ? '\\n' + _r.hidden.map((h) => '\\u2022 ' + h.name + ' \\u2014 ' + h.why).join('\\n') : '';
+      if (${wantOn}) {
+        if (!_r.found) throw new Error('Layer ' + ${match} + ' is not on the map.' + _avail);
+        // Switched on but painting nothing is the whole point of this revision: opacity 0, the
+        // view outside the layer's zoom window, or a group above it carrying either.
+        if (_r.drawn === 0) throw new Error('Layer ' + ${match} + ' is on the map but nothing is drawing.' + _why + _avail);
+        // A loose name ("aerial") can match several layers. One of them drawing is not a pass —
+        // we can't tell which one the tester meant, so an ambiguous green is worse than a red.
+        if (_r.drawn < _r.matched) throw new Error(${match} + ' matches ' + _r.matched + ' layers but only ' + _r.drawn + ' is drawing.' + _why + _avail);
+      } else {
+        // Deliberately silent when the layer is gone from the tree entirely — some apps remove a
+        // layer on toggle-off instead of hiding it, and that is a pass, not a missing layer.
+        if (_r.drawn > 0) throw new Error('Layer ' + ${match} + ' is still drawing on the map — expected the toggle to turn it off.' + _avail);
+      }
     }`
     }
 

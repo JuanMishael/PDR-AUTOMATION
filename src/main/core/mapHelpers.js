@@ -272,7 +272,15 @@ export async function mapLayerState({ mapVar = 'map', match = '' }) {
   // reads off the tree, so it has to be copyable out of a failure even though no leaf is
   // called that.
   const names = [...new Set(rows.reduce((a, r) => a.concat(r.ids, r.srcIds), groupNames.slice()))].slice(0, 40)
-  if (!needle) return { found: false, matched: 0, drawn: 0, names, hidden: [] }
+  // No name to match: this is a snapshot, not a question. The recorder diffs two of these
+  // across a click to see which layer a toggle turned on, so it names a step with the very
+  // identity the assertion will later match on — the two can never drift apart.
+  if (!needle) {
+    return {
+      found: false, matched: 0, drawn: 0, names, hidden: [], zoom,
+      drawing: rows.filter((r) => drawn(r.st)).map((r) => ({ ids: r.ids, srcIds: r.srcIds }))
+    }
+  }
 
   // 36 copies of "LAYERGROUP1 — switched off" help nobody. Say each distinct reason once, with
   // a count, and cap the list.

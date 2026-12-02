@@ -1,6 +1,7 @@
 import { ipcMain } from 'electron'
 import { replaySteps } from '../core/stepReplay'
 import { installSelectorGen, recorderListener } from '../core/injectedScripts'
+import { mapLayerState } from '../core/mapHelpers'
 import { refocusMainWindow } from '../core/windowFocus'
 import { launchSessionContext } from '../core/browserSession'
 import { buildDataContext } from '../core/tokenResolver'
@@ -81,6 +82,10 @@ export function registerRecorderHandlers() {
       })
       await context.exposeBinding('__recordDone', () => resolveDone('stopped'))
       await context.addInitScript(installSelectorGen)
+      // The listener suggests an Assert Map Layer step by diffing what the map draws across a
+      // click. It reads the tree with the very function the generated assertion uses, injected
+      // instead of reimplemented, so the recorder can never name a layer the run won't match.
+      await context.addInitScript({ content: 'window.__pdrLayerState = ' + mapLayerState.toString() + ';' })
       await context.addInitScript(recorderListener)
 
       page.on('close', () => resolveDone('closed'))

@@ -281,9 +281,20 @@ The tree label is written by the app's own sidebar code. It usually isn't stored
 OpenLayers layer object at all, so the check has nothing to match it against. You have to name
 the layer the way the *map* knows it, not the way the screen shows it.
 
+### Let the recorder name it
+
+Easiest of all: **record the toggle**. When a click switches a layer on or off, the recorder adds
+an **Assert Map Layer** step with an **✨ auto** badge, already filled in with a name the map
+answers to. It works that name out by comparing what the map draws before and after your click, so
+you never have to find it. Delete the step if the toggle wasn't what you were testing.
+
+It stays quiet when it can't be sure: a zoom (which repaints everything), a click that changes
+nothing on the map, or a change it can't name confidently.
+
 ### Find the name without guessing
 
-Don't hunt for it. Make the step fail on purpose and read the answer:
+Adding the step by hand instead? Don't hunt for the name — make the step fail on purpose and read
+the answer:
 
 1. Add **Assert Map Layer** with a nonsense name — `zzz` works.
 2. Run the scenario.

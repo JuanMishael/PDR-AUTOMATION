@@ -539,6 +539,87 @@ export function recorderListener() {
     try { var z = hit.map.getView().getZoom(); return z == null ? null : +z.toFixed(2) } catch (e) { return null }
   }
 
+  // --- Layer-toggle awareness ----------------------------------------------------
+  // A layer tree is ordinary DOM — a checkbox in a sidebar — so nothing about the click
+  // itself says a layer was switched. What says so is the MAP: compare what it draws before
+  // and after, and the difference names the layer. That matters because the name a tester
+  // would type is usually not on the page at all (the tree's label is the sidebar's, while
+  // the map knows the layer by a numeric index or a service URL), so this is the one moment
+  // where the right string can be captured without anyone having to find it.
+  //
+  // window.__pdrLayerState is mapHelpers.mapLayerState, injected by the recorder session —
+  // the same function the generated assertion runs, so a suggested step cannot disagree with
+  // the check it becomes.
+  var LAYER_SETTLE_MS = 250
+  var layerBefore = null
+
+  function snapLayers(cb) {
+    if (typeof window.__pdrLayerState !== 'function') return
+    var p
+    try { p = window.__pdrLayerState({}) } catch (e) { return }
+    if (!p || typeof p.then !== 'function') return
+    p.then(cb, function () { /* a snapshot that fails must never cost the tester a step */ })
+  }
+
+  function drawnKeys(snap) {
+    var m = {}
+    var list = (snap && snap.drawing) || []
+    for (var i = 0; i < list.length; i++) m[list[i].ids.join('|') + '#' + list[i].srcIds.join('|')] = list[i]
+    return m
+  }
+
+  // Which name to put in the step. A service name is preferred when every changed layer shares
+  // one: on ArcGIS a single tick lights up several sublayers that differ only by a number and
+  // share an id, so the layer's own identity would either be meaningless or match the whole
+  // service strictly. Falling back to a lone layer's own name covers simpler maps. Anything
+  // else stays quiet — a wrong suggestion costs more than no suggestion.
+  function pickLayerName(list) {
+    if (!list.length) return null
+    var common = list[0].srcIds.filter(function (s) {
+      for (var i = 1; i < list.length; i++) if (list[i].srcIds.indexOf(s) < 0) return false
+      return true
+    })
+    if (common.length) return common[common.length - 1]   // deepest path segment = most specific
+    if (list.length === 1 && list[0].ids.length) return list[0].ids[0]
+    return null
+  }
+
+  // Taken at mousedown, because a promise from the click handler would resolve only after the
+  // app's own handler has already flipped the layer — "before" would be the after.
+  document.addEventListener('mousedown', function (e) {
+    if (!armed() || assertMode() || inBar(e.target)) return
+    layerBefore = null
+    snapLayers(function (s) { layerBefore = s })
+  }, true)
+
+  function maybeLayerAssert() {
+    // Consumed, not just read: clicking a <label> fires a second click on its <input> without a
+    // second mousedown, so the duplicate finds no snapshot and stays quiet. One gesture, one
+    // suggestion — without a time window that would also swallow a real tick-then-untick pair.
+    var before = layerBefore
+    if (!before || before.error) return
+    layerBefore = null
+    setTimeout(function () {
+      snapLayers(function (after) {
+        if (!after || after.error) return
+        // A zoom repaints everything: every zoom-constrained layer appears or vanishes at once,
+        // and none of that is the toggle the tester clicked.
+        if (after.zoom !== before.zoom) return
+        var b = drawnKeys(before), a = drawnKeys(after), k
+        var added = [], removed = []
+        for (k in a) if (!b[k]) added.push(a[k])
+        for (k in b) if (!a[k]) removed.push(b[k])
+        var on = added.length > 0
+        var changed = on ? added : removed
+        if (!changed.length) return
+        var name = pickLayerName(changed)
+        if (!name) return
+        send({ action: 'assertMapLayer', layer: name, visible: on, smart: true,
+          label: 'Assert map layer: ' + name + (on ? '' : ' is off') })
+      })
+    }, LAYER_SETTLE_MS)
+  }
+
   document.addEventListener('mousedown', function (e) {
     flushType()   // the word just typed must be recorded BEFORE the click on the suggestion
     if (!armed() || assertMode()) { down = null; return }
@@ -702,6 +783,7 @@ export function recorderListener() {
       }
     } else {
       send({ action: 'click', selector: window.__genSelector(t), label: labelOf(t) })
+      maybeLayerAssert()   // did this click switch a map layer on or off?
     }
   }, true)
 

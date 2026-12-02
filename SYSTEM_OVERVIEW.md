@@ -446,6 +446,13 @@ last tier is what makes ArcGIS testable: one MapServer backs dozens of layers th
 only by a numeric `LAYERS` index, so the service name is the only string a tester could recognise. See
 [docs/SELECTOR-RECIPES.md](docs/SELECTOR-RECIPES.md) for the tester-facing version.
 
+The recorder suggests the step rather than making the tester find that name: it snapshots the drawn
+set on mousedown (a promise taken in the click handler would resolve only after the app's own
+handler had already flipped the layer), diffs it 250ms after the click, and names the step from the
+service id every changed layer shares — or a lone layer's own name. A zoom change suppresses it,
+since that repaints every zoom-constrained layer at once. `recorder.js` injects `mapLayerState`
+itself as `window.__pdrLayerState`, so the suggestion can never name a layer the run won't match.
+
 **Android (beta):** native steps through Appium (`nativeRunner.js`) with **📱 Pick from screen** over adb
 (`nativePicker.js`). No recorder yet, and the Appium server must already be running.
 

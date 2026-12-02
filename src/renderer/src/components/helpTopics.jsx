@@ -500,7 +500,8 @@ export const TOPICS = [
       <p>While recording, <Path items={['✓ Assert ▾', 'Part of the screen repainted']} /> lets you choose the box and saves a reference picture on the spot.</p>
       <Warn>Only use it when the layer is the one thing that changed. A zoom or pan in between repaints the whole map, so the check passes for the wrong reason. Use Assert Map Layer there instead.</Warn>
       <h3>Naming the layer</h3>
-      <p>The label in the layer tree is written by the app's sidebar — it often isn't stored on the map at all, so typing it can fail with <em>not on the map</em>. Don't hunt for the real name: put a nonsense name like <Code>zzz</Code> in the step, run it once, and the failure lists every name the map answers to. Copy the right one back.</p>
+      <p>Easiest: <strong>record the toggle</strong>. Clicking a layer on or off while recording adds an Assert Map Layer step with an <strong>✨ auto</strong> badge, already named — delete it if the toggle wasn't what you were testing.</p>
+      <p>Adding it by hand instead? The label in the layer tree is written by the app's sidebar — it often isn't stored on the map at all, so typing it can fail with <em>not on the map</em>. Don't hunt for the real name: put a nonsense name like <Code>zzz</Code> in the step, run it once, and the failure lists every name the map answers to. Copy the right one back.</p>
       <Table head={['What you type', 'Passes when']} rows={[
         ['A layer name', 'That layer draws. If your text matches two layers, both have to draw.'],
         ['A group in the tree', 'Anything under it draws — one tick is one question.'],

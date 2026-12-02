@@ -60,10 +60,13 @@ function buildRecordedParams(p) {
   // nobody remembered to add a branch for: that's how `type` steps arrived on the canvas with
   // a blank selector and nothing to type.
   const { action, label, smart, ...rest } = p
-  const keyword = action === 'navigate' ? 'Given' : action === 'assertVisible' ? 'Then' : 'When'
+  const keyword = action === 'navigate' ? 'Given' : action.indexOf('assert') === 0 ? 'Then' : 'When'
   const params = { _keyword: keyword, ...rest }
   // Flagged _smart so the card shows the wait was auto-suggested (the tester can delete it).
   if (action === 'waitForSelector') { params.state = p.state || 'visible'; params._smart = !!smart }
+  // A layer check the recorder worked out from the map is a suggestion too: same badge, and
+  // the tester deletes it if the toggle wasn't what they were testing.
+  if (action === 'assertMapLayer') params._smart = !!smart
   return params
 }
 

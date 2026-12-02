@@ -13,6 +13,12 @@ const profileDir = () => join(app.getPath('userData'), 'pdr-browser-profile')
 // lock — forcing the next launch to fall back to incognito (lost login).
 const liveSessions = new Set()
 
+// Teardown of the last session. The recorder returns WITHOUT awaiting close(), because the
+// window is already off the tester's screen and Chromium can spend seconds flushing a
+// persistent profile to disk — seconds the app would otherwise spend saying "Recording…".
+// The next launch waits here instead, so nothing races the profile lock.
+let pendingClose = Promise.resolve()
+
 export async function closeAllSessions() {
   await Promise.allSettled([...liveSessions].map(close => close()))
   liveSessions.clear()
@@ -36,6 +42,7 @@ export async function closeAllSessions() {
  * still works — just without the remembered session for that one run.
  */
 export async function launchSessionContext(browserName = 'chromium', { headless = false, timeout = 20000, mobile = false } = {}) {
+  await pendingClose   // a previous session may still be releasing the profile lock
   const pw = await import('playwright')
   const browserType = pw[browserName] || pw.chromium
   // Match the run's mobile emulation so picking/recording/testing sees the same (mobile) page.
@@ -60,15 +67,18 @@ export async function launchSessionContext(browserName = 'chromium', { headless 
   const page = context.pages()[0] || (await context.newPage())
   page.setDefaultTimeout(timeout)
 
-  const close = async () => {
+  const close = () => {
     liveSessions.delete(close)
-    try {
-      const browser = context.browser()
-      await context.close()
-      await browser?.close()
-    } catch {
-      /* ignore */
-    }
+    pendingClose = (async () => {
+      try {
+        const browser = context.browser()
+        await context.close()
+        await browser?.close()
+      } catch {
+        /* ignore */
+      }
+    })()
+    return pendingClose
   }
   liveSessions.add(close)
 

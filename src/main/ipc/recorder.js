@@ -140,7 +140,10 @@ export function registerRecorderHandlers() {
       return { ok: false, error: msg.split('\n')[0].slice(0, 120) }
 
     } finally {
-      await close?.()
+      // NOT awaited: the tester pressed Stop and the window is already gone, but Chromium can
+      // take seconds to flush the profile — and the renderer shows "Recording…" for every one
+      // of them. Teardown finishes on its own; the next launch awaits it (browserSession).
+      close?.()
       refocusMainWindow()   // restore app input focus after the headful browser closes
     }
   })

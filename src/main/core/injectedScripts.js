@@ -550,15 +550,18 @@ export function recorderListener() {
   // window.__pdrLayerState is mapHelpers.mapLayerState, injected by the recorder session —
   // the same function the generated assertion runs, so a suggested step cannot disagree with
   // the check it becomes.
-  var LAYER_SETTLE_MS = 250
+  var LAYER_SETTLE_MS = 600   // a real WMS layer needs longer than a repaint to show up
   var layerBefore = null
 
   function snapLayers(cb) {
-    if (typeof window.__pdrLayerState !== 'function') return
-    var p
-    try { p = window.__pdrLayerState({}) } catch (e) { return }
-    if (!p || typeof p.then !== 'function') return
-    p.then(cb, function () { /* a snapshot that fails must never cost the tester a step */ })
+    var p = null
+    if (typeof window.__pdrLayerState === 'function') {
+      try { p = window.__pdrLayerState({}) } catch (e) { p = null }
+    }
+    // Always answers, even with null: a menu waiting on a snapshot that never came would sit
+    // on "Reading the map…" with no way back.
+    if (!p || typeof p.then !== 'function') return cb(null)
+    p.then(cb, function () { cb(null) })
   }
 
   function drawnKeys(snap) {
@@ -582,6 +585,20 @@ export function recorderListener() {
     if (common.length) return common[common.length - 1]   // deepest path segment = most specific
     if (list.length === 1 && list[0].ids.length) return list[0].ids[0]
     return null
+  }
+
+  // What to offer a tester who points at the MAP instead of at a tree node: one entry per
+  // distinct name among the layers that are actually painting. An ArcGIS service's dozens of
+  // sublayers collapse to the one service name that identifies them.
+  function layerChoices(snap) {
+    var out = [], seen = {}
+    var list = (snap && snap.drawing) || []
+    for (var i = 0; i < list.length; i++) {
+      var n = pickLayerName([list[i]])
+      if (!n || seen[n]) continue
+      seen[n] = 1; out.push(n)
+    }
+    return out.slice(0, 15)
   }
 
   // Taken at mousedown, because a promise from the click handler would resolve only after the
@@ -877,7 +894,7 @@ export function recorderListener() {
       'display:none;flex-direction:column;gap:2px;background:#1b1b2b;color:#fff;border-radius:12px;padding:6px;' +
       'box-shadow:0 6px 24px rgba(0,0,0,.5);min-width:250px;cursor:default;text-align:left'
 
-    function mkItem(title, sub, kind) {
+    function mkItem(title, sub, kind, fn) {
       var b = document.createElement('button')
       b.style.cssText = 'display:block;width:100%;text-align:left;cursor:pointer;border:none;' +
         'background:transparent;color:#fff;font:inherit;padding:8px 10px;border-radius:8px'
@@ -889,14 +906,54 @@ export function recorderListener() {
       b.addEventListener('mouseleave', function () { b.style.background = 'transparent' })
       b.addEventListener('click', function (ev) {
         ev.preventDefault(); ev.stopPropagation()
+        if (fn) return fn()              // the item does its own thing instead of arming a click
         setAssertKind(kind); setAssert(true)
         menu.style.display = 'none'
         render()
       }, true)
       return b
     }
-    menu.appendChild(mkItem('✓ Element is visible', 'A message, a button, a modal — click it', 'visible'))
-    menu.appendChild(mkItem('▦ Part of the screen repainted', 'A map or panel — then pick one of nine boxes', 'region'))
+
+    // The third check can't be "now click the thing" like the other two: a layer's name lives on
+    // the MAP, not in the tree the tester is reading — and it only counts as drawing at a zoom
+    // where it actually paints. So the menu asks the map what it is painting RIGHT NOW and the
+    // tester picks from that. Whatever they pick is true at the moment they pick it.
+    var pickGen = 0   // a slow snapshot must not overwrite a menu that has moved on
+
+    function fillMenu() {
+      pickGen++
+      menu.innerHTML = ''
+      menu.appendChild(mkItem('✓ Element is visible', 'A message, a button, a modal — click it', 'visible'))
+      menu.appendChild(mkItem('▦ Part of the screen repainted', 'A map or panel — then pick one of nine boxes', 'region'))
+      menu.appendChild(mkItem('🗺 A map layer is drawing', 'Pick from what the map is painting now', null, showLayerPicker))
+    }
+
+    function showLayerPicker() {
+      var gen = ++pickGen
+      var head = document.createElement('div')
+      head.style.cssText = 'font-size:11px;opacity:.65;padding:6px 10px'
+      head.textContent = 'Reading the map…'
+      menu.innerHTML = ''
+      menu.appendChild(head)
+      snapLayers(function (snap) {
+        if (gen !== pickGen) return
+        var names = layerChoices(snap)
+        head.textContent = (!snap || snap.error) ? 'No map found on this page.'
+          : names.length ? 'Painting right now — pick the one you switched on'
+            : 'Nothing is painting. Zoom to where the layer shows, then try again.'
+        var list = document.createElement('div')
+        list.style.cssText = 'max-height:240px;overflow:auto;display:flex;flex-direction:column;gap:2px'
+        names.forEach(function (n) {
+          list.appendChild(mkItem('\uD83D\uDDFA ' + n, 'Check this layer is drawing', null, function () {
+            send({ action: 'assertMapLayer', layer: n, visible: true, label: 'Assert map layer: ' + n })
+            menu.style.display = 'none'; fillMenu(); render()
+          }))
+        })
+        menu.appendChild(list)
+        menu.appendChild(mkItem('\u2190 Back', 'The other checks', null, fillMenu))
+      })
+    }
+    fillMenu()
 
     function render() {
       if (armed()) {
@@ -929,6 +986,7 @@ export function recorderListener() {
       // Already waiting for a target → this click cancels it. Otherwise offer the two checks.
       if (assertMode()) { setAssert(false); closeRegionGrid(); menu.style.display = 'none'; render(); return }
       menu.style.display = menu.style.display === 'flex' ? 'none' : 'flex'
+      if (menu.style.display === 'flex') fillMenu()   // reopening starts at the three checks
       render()
     }, true)
 

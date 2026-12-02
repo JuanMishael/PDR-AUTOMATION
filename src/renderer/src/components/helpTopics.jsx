@@ -501,6 +501,7 @@ export const TOPICS = [
       <Warn>Only use it when the layer is the one thing that changed. A zoom or pan in between repaints the whole map, so the check passes for the wrong reason. Use Assert Map Layer there instead.</Warn>
       <h3>Naming the layer</h3>
       <p>Easiest: <strong>record the toggle</strong>. Clicking a layer on or off while recording adds an Assert Map Layer step with an <strong>✨ auto</strong> badge, already named — delete it if the toggle wasn't what you were testing.</p>
+      <p>Nothing appeared? Then the click changed nothing the map actually paints — usually because the layer only draws past a certain zoom. Tick it, <strong>zoom in until you can see it</strong>, then use <strong>✓ Assert ▾ → 🗺 A map layer is drawing</strong> on the recorder bar and pick it from the list. That list is what the map is painting right then, so whatever you pick is a check that passes at that moment.</p>
       <p>Adding it by hand instead? The label in the layer tree is written by the app's sidebar — it often isn't stored on the map at all, so typing it can fail with <em>not on the map</em>. Don't hunt for the real name: put a nonsense name like <Code>zzz</Code> in the step, run it once, and the failure lists every name the map answers to. Copy the right one back.</p>
       <Table head={['What you type', 'Passes when']} rows={[
         ['A layer name', 'That layer draws. If your text matches two layers, both have to draw.'],

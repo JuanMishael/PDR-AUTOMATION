@@ -2729,6 +2729,9 @@ export default function ScenarioBuilder({ navigate, ctx }) {
         runSteps: true
       })
       await chain
+      // The session is over the moment this returns — say so BEFORE the keep/discard question,
+      // or the tester is asked about a finished take while the button still reads "Recording…".
+      setRecording(false)
       if (res && !res.ok && res.error) alert('Recorder: ' + res.error)
 
       // Keep or discard the captured steps — a safety net for a bad/errored take.

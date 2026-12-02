@@ -72,9 +72,9 @@ const page = await ctx.newPage()
 await page.goto(url)
 await page.evaluate(() => { sessionStorage.setItem('__recArmed', '1'); sessionStorage.setItem('__recAssert', '0') })
 
-// The suggestion lands 250ms after the click (the map has to repaint first), so each click is
+// The suggestion lands 600ms after the click (the map has to repaint first), so each click is
 // given room before the next one.
-const clickAndSettle = async (sel) => { await page.click(sel); await page.waitForTimeout(600) }
+const clickAndSettle = async (sel) => { await page.click(sel); await page.waitForTimeout(1000) }
 const layerSteps = () => steps.filter((s) => s.action === 'assertMapLayer')
 
 await clickAndSettle('#pole')
@@ -100,6 +100,21 @@ assert.equal(layerSteps().length, 2, `a zoom must not be read as a layer toggle 
 await clickAndSettle('#inert')
 assert.equal(layerSteps().length, 2, 'a click that changes nothing on the map suggests nothing')
 
+// --- asking for the check, rather than being offered it -----------------------------------
+// The automatic suggestion can only fire when a click changes what the map paints — and a
+// layer that draws only at z15 changes nothing when it is ticked at z12. The tester zooms in
+// first, and by then the toggle is long past, so the bar has to be able to add the check with
+// no click to diff: it asks the map what it is painting and offers those names.
+// (The map is left at z15 with the poles on by the zoom above.)
+await page.click('#__recAssertBtn')
+await page.click('#__recAssertMenu button:has-text("A map layer is drawing")')
+await page.click('#__recAssertMenu button:has-text("POLE_INV1_GRP1_MIL1")')
+const manual = layerSteps()[2]
+assert.ok(manual, `the Assert menu must add a layer check with no toggle to diff — got ${JSON.stringify(layerSteps())}`)
+assert.equal(manual.layer, 'POLE_INV1_GRP1_MIL1', 'the picked name is the one the map answers to')
+assert.equal(manual.visible, true, 'picking from what IS painting asserts the layer draws')
+assert.ok(!manual.smart, 'a check the tester asked for is not a suggestion — no auto badge')
+
 await browser.close()
 server.close()
-console.log('✅ recorder suggests Assert Map Layer: ArcGIS service naming, on/off, no false positive on zoom')
+console.log('✅ recorder Assert Map Layer: auto-suggest on toggle (ArcGIS naming, on/off, quiet on zoom) + manual pick from the bar')

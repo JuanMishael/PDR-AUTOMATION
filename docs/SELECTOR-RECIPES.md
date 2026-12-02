@@ -291,6 +291,26 @@ you never have to find it. Delete the step if the toggle wasn't what you were te
 It stays quiet when it can't be sure: a zoom (which repaints everything), a click that changes
 nothing on the map, or a change it can't name confidently.
 
+### Ask for it yourself: Assert ▾ → a map layer
+
+The suggestion can only appear when the click itself changes what the map paints. Many layers
+only draw past a certain zoom (the ⊘ in the tree), so ticking one while zoomed out paints
+nothing — correctly, nothing is suggested, and a check added there would fail anyway.
+
+So do it in the order the check has to be true in:
+
+1. Tick the layer.
+2. **Zoom in until you can see it.**
+3. On the recorder bar: **✓ Assert ▾ → 🗺 A map layer is drawing**.
+4. Pick your layer from the list — that list *is* what the map is painting at this moment, so
+   anything on it is a check that passes right now.
+
+If the list says *"Nothing is painting"*, you are not yet at a zoom where that layer draws —
+which is exactly what the step would have told you on the next run.
+
+The step is added set to **is drawing**. For the opposite check ("this layer must be off"),
+flip the toggle on the step card afterwards.
+
 ### Find the name without guessing
 
 Adding the step by hand instead? Don't hunt for the name — make the step fail on purpose and read

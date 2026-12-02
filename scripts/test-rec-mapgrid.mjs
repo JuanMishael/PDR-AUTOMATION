@@ -128,12 +128,12 @@ await page.click('#mapbox')
 assert.ok(steps.length > 3, 'a plain map click must still record')
 assert.notEqual(steps[3].action, 'assertMapChanged', 'the grid must only appear in assert mode')
 
-// --- The Assert button offers BOTH checks, and the tester's pick decides --------------------
+// --- The Assert button offers every check, and the tester's pick decides -----------------
 // Not the click target: guessing from what got clicked can't offer a visibility check on a map's
 // own popup or control, since those live inside the map viewport.
 await arm(null)
 await page.click('#__recAssertBtn')
-assert.equal(await page.locator('#__recAssertMenu > button').count(), 2, 'Assert must offer both checks')
+assert.equal(await page.locator('#__recAssertMenu > button').count(), 3, 'Assert must offer all three checks')
 await page.click('#__recAssertMenu > button:nth-child(1)')          // "Element is visible"
 assert.equal(await page.evaluate(() => sessionStorage.getItem('__recAssertKind')), 'visible',
   'picking a menu item must set the kind')
